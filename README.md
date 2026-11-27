@@ -161,6 +161,7 @@ Estos documentos se encuentran dentro de proyecto en la carpeta **docs** del rep
 - **Arquitectura.md**: [docs/Arquitectura.md](docs/Arquitectura.md)
 - **COLORES.md**: [docs/COLORES.md](docs/COLORES.md)
 - **DICCIONARIO_DATOS.md**: [docs/DICCIONARIO_DATOS.md](docs/DICCIONARIO_DATOS.md)
+- **DFD Nivel 0**: [.drawio](docs/DIAGRAMAS/DFD_Nivel0.drawio) · [.png](docs/DIAGRAMAS/DFD_Nivel0.png)
 - **D_informes_contenido.md**: [docs/D_informes_contenido.md](docs/D_informes_contenido.md)
 - **GUIATRABAJO.Md**:[docs/GUIATRABAJO.md](docs/GUIA-TRABAJO.md)
 - **PANTALLAS.md**: [docs/PANTALLAS.md](docs/PANTALLAS.md)
