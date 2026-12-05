@@ -14,7 +14,7 @@ import java.net.UnknownHostException;
  *
  * @author ares
  */
-public class Internet {
+public class internet {
 
     /**
      * Destino del sondeo. Se consulta por nombre y no por direccion IP a
@@ -41,7 +41,7 @@ public class Internet {
     private static volatile long ultimaConsulta = 0L;
     private static volatile boolean ultimoResultado = false;
 
-    private Internet() {
+    private internet() {
     }
 
     /**

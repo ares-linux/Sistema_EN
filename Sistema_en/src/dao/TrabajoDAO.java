@@ -11,7 +11,9 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import sistema_en.Conexion;
 import sistema_en.Objetos.Trabajo;
 
@@ -74,6 +76,7 @@ public class TrabajoDAO {
 
                 t.setEstado(rs.getString("estado"));
                 t.setId_evento(leerColumnaOpcional(rs, "id_evento"));
+                t.setId_carpeta(leerColumnaOpcional(rs, "id_carpeta"));
 
                 return t;
             }
@@ -367,19 +370,171 @@ public class TrabajoDAO {
     return lista;
 }
 
+/**
+ * Elimina un trabajo y todos los registros que dependen de el.
+ *
+ * <p>SQLite no aplica las claves foraneas de forma confiable (vienen
+ * desactivadas por defecto y varias relaciones no declaran ON DELETE CASCADE),
+ * asi que la cascada se hace de forma explicita dentro de una sola transaccion.
+ * Si cualquier borrado falla, se revierte todo para no dejar datos a medias.</p>
+ *
+ * <p>No se elimina el cliente: puede tener otros trabajos asociados. Las
+ * cotizaciones independientes (id_trabajo nulo) tampoco se tocan.</p>
+ *
+ * @param idTrabajo id del trabajo a eliminar
+ * @return {@code true} solo si la fila de Trabajo se borro correctamente
+ */
 public boolean eliminarTrabajo(int idTrabajo) {
-    String sql = "DELETE FROM Trabajo WHERE id_trabajo = ?";
-
-    try (Connection con = Conexion.conectar();
-         PreparedStatement ps = con.prepareStatement(sql)) {
-
-        ps.setInt(1, idTrabajo);
-        return ps.executeUpdate() > 0;
-
-    } catch (SQLException e) {
-        System.err.println("Error al eliminar trabajo de la BD: " + e.getMessage());
+    Connection con = Conexion.conectar();
+    if (con == null) {
+        System.err.println("No se pudo conectar para eliminar el trabajo " + idTrabajo + ".");
         return false;
     }
+
+    boolean autoCommitOriginal = true;
+    try {
+        autoCommitOriginal = con.getAutoCommit();
+        con.setAutoCommit(false);
+
+        try (PreparedStatement ps = con.prepareStatement(
+                "DELETE FROM Evidencia WHERE id_bitacora IN "
+                + "(SELECT id_bitacora FROM Bitacora WHERE id_trabajo = ?)")) {
+            ps.setInt(1, idTrabajo);
+            ps.executeUpdate();
+        }
+
+        try (PreparedStatement ps = con.prepareStatement(
+                "DELETE FROM Bitacora WHERE id_trabajo = ?")) {
+            ps.setInt(1, idTrabajo);
+            ps.executeUpdate();
+        }
+
+        try (PreparedStatement ps = con.prepareStatement(
+                "DELETE FROM Pago WHERE id_trabajo = ?")) {
+            ps.setInt(1, idTrabajo);
+            ps.executeUpdate();
+        }
+
+        try (PreparedStatement ps = con.prepareStatement(
+                "DELETE FROM Detalles_cotizacion WHERE id_cotizacion IN "
+                + "(SELECT id_cotizacion FROM Cotizacion WHERE id_trabajo = ?)")) {
+            ps.setInt(1, idTrabajo);
+            ps.executeUpdate();
+        }
+
+        try (PreparedStatement ps = con.prepareStatement(
+                "DELETE FROM Cotizacion WHERE id_trabajo = ?")) {
+            ps.setInt(1, idTrabajo);
+            ps.executeUpdate();
+        }
+
+        int filas;
+        try (PreparedStatement ps = con.prepareStatement(
+                "DELETE FROM Trabajo WHERE id_trabajo = ?")) {
+            ps.setInt(1, idTrabajo);
+            filas = ps.executeUpdate();
+        }
+
+        con.commit();
+        return filas > 0;
+
+    } catch (SQLException e) {
+        try {
+            con.rollback();
+        } catch (SQLException ex) {
+            System.err.println("Error al revertir el borrado del trabajo: " + ex.getMessage());
+        }
+        System.err.println("Error al eliminar trabajo de la BD: " + e.getMessage());
+        return false;
+    } finally {
+        try {
+            con.setAutoCommit(autoCommitOriginal);
+        } catch (SQLException e) {
+            System.err.println("Error al restaurar el autocommit: " + e.getMessage());
+        }
+        try {
+            con.close();
+        } catch (SQLException e) {
+            System.err.println("Error al cerrar la conexion: " + e.getMessage());
+        }
+    }
+}
+
+/**
+ * Devuelve los ids de carpeta de Drive guardados en los trabajos actuales.
+ *
+ * @return conjunto de ids de carpeta; vacio si no hay ninguno, {@code null}
+ *         si no se pudo consultar la base de datos
+ */
+public Set<String> obtenerIdsCarpetas() {
+    Set<String> ids = new HashSet<>();
+    String sql = "SELECT id_carpeta FROM Trabajo "
+            + "WHERE id_carpeta IS NOT NULL AND TRIM(id_carpeta) <> ''";
+
+    try (Connection con = Conexion.conectar();
+         PreparedStatement ps = con.prepareStatement(sql);
+         ResultSet rs = ps.executeQuery()) {
+
+        while (rs.next()) {
+            ids.add(rs.getString("id_carpeta"));
+        }
+    } catch (SQLException e) {
+        System.err.println("Error al obtener las carpetas de los trabajos: " + e.getMessage());
+        return null;
+    }
+    return ids;
+}
+
+/**
+ * Devuelve los ids de todos los trabajos existentes, para validar la limpieza
+ * de carpetas locales y de Drive.
+ *
+ * @return conjunto de ids de trabajo; vacio si no hay ninguno, {@code null}
+ *         si no se pudo consultar la base de datos
+ */
+public Set<Integer> obtenerIdsTrabajo() {
+    Set<Integer> ids = new HashSet<>();
+    String sql = "SELECT id_trabajo FROM Trabajo";
+
+    try (Connection con = Conexion.conectar();
+         PreparedStatement ps = con.prepareStatement(sql);
+         ResultSet rs = ps.executeQuery()) {
+
+        while (rs.next()) {
+            ids.add(rs.getInt("id_trabajo"));
+        }
+    } catch (SQLException e) {
+        System.err.println("Error al obtener los ids de trabajo: " + e.getMessage());
+        return null;
+    }
+    return ids;
+}
+
+/**
+ * Reconstruye los nombres de carpeta que la aplicacion genera para cada
+ * trabajo, con el mismo formato usado al crearlas en Drive.
+ *
+ * @return conjunto de nombres esperados; vacio si no hay trabajos, {@code null}
+ *         si no se pudo consultar la base de datos
+ */
+public Set<String> obtenerNombresCarpetasEsperadas() {
+    Set<String> nombres = new HashSet<>();
+    String sql = "SELECT id_trabajo, id_cliente, fecha_cr FROM Trabajo";
+
+    try (Connection con = Conexion.conectar();
+         PreparedStatement ps = con.prepareStatement(sql);
+         ResultSet rs = ps.executeQuery()) {
+
+        while (rs.next()) {
+            String nombre = "Trabajo_" + rs.getInt("id_trabajo") + "_"
+                    + rs.getInt("id_cliente") + "_" + rs.getString("fecha_cr");
+            nombres.add(nombre);
+        }
+    } catch (SQLException e) {
+        System.err.println("Error al obtener los nombres de carpetas esperados: " + e.getMessage());
+        return null;
+    }
+    return nombres;
 }
 
 public boolean actualizarTrabajoDetalles(int id_trabajo, String estado, String fecha_inicio, String fecha_fin) {

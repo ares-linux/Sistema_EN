@@ -50,9 +50,9 @@ public class V_R_Bitacora extends javax.swing.JFrame {
     int id_trabajo;
     List<Evidencia> listaTemporalFotos = new ArrayList<>();
     List<Evidencia> listaFotosNuevas = new ArrayList<>();
-    List<Integer> listaIdsFotosEliminadas = new ArrayList<>();
     List<Evidencia> evidenciasDisponiblesDrive = new ArrayList<>();
     List<Evidencia> evidenciasVisibles = new ArrayList<>();
+    List<Evidencia> listaFotosEliminadas = new ArrayList<>();
     private final DefaultListModel<String> modeloLista = new DefaultListModel<>();
     
     // =========================================================================
@@ -1325,7 +1325,7 @@ public class V_R_Bitacora extends javax.swing.JFrame {
         if ("Editar".equals(b_editar.getText()))
         {
             listaFotosNuevas = new ArrayList<>();
-            listaIdsFotosEliminadas = new ArrayList<>();
+            listaFotosEliminadas = new ArrayList<>();
 
             int filaSel = Tabla_bitacoras.getSelectedRow();
             if (filaSel >= 0 && filaSel < listaFiltrada.size()) {
@@ -1399,8 +1399,22 @@ public class V_R_Bitacora extends javax.swing.JFrame {
                 }
                 
                 // Eliminar las evidencias marcadas para borrar durante la edición
-                for (Integer id_evidencia_eliminar : listaIdsFotosEliminadas) {
-                    evidenciaDAO.eliminarEvidencia(id_evidencia_eliminar);
+                for (Evidencia evEliminar : listaFotosEliminadas) {
+                    EjecutorGoogle.ejecutarSinReintento(
+                        () -> GoogleServicesProvider.eliminarArchivoDrive(evEliminar.getId_google_drive()),
+                        borroGoogle -> {
+                            if (borroGoogle) {
+                                evidenciaDAO.eliminarEvidencia(evEliminar.getId_evidencia());
+                            } else {
+                                Notifications.getInstance().show(Notifications.Type.WARNING,
+                                    Notifications.Location.TOP_LEFT,
+                                    "No se pudo borrar la imagen de Drive. Intentelo de nuevo con internet.");
+                            }
+                        },
+                        error -> {
+                            Notifications.getInstance().show(Notifications.Type.WARNING,
+                                Notifications.Location.TOP_LEFT, EjecutorGoogle.mensajeDeError(error));
+                        });
                 }
             
             if (exito) { 
@@ -1761,21 +1775,86 @@ public class V_R_Bitacora extends javax.swing.JFrame {
         boolean esEditar = "Guardar".equals(b_editar.getText());
 
         if (esNuevo) {
-            // En modo Nuevo: solo quitamos de la lista temporal.
+            // En modo Nuevo: quitamos de la lista temporal y borramos la imagen de Drive.
             listaTemporalFotos.remove(ev);
+            EjecutorGoogle.ejecutarSinReintento(
+                () -> GoogleServicesProvider.eliminarArchivoDrive(ev.getId_google_drive()),
+                borroGoogle -> {
+                    if (!isDisplayable()) {
+                        return;
+                    }
+                    if (!borroGoogle) {
+                        Notifications.getInstance().show(Notifications.Type.WARNING,
+                                Notifications.Location.TOP_LEFT,
+                                "No se pudo eliminar la imagen de Drive. Intentelo de nuevo con internet.");
+                    }
+                },
+                error -> {
+                    if (!isDisplayable()) {
+                        return;
+                    }
+                    Notifications.getInstance().show(Notifications.Type.WARNING,
+                            Notifications.Location.TOP_LEFT, EjecutorGoogle.mensajeDeError(error));
+                });
+
         } else if (esEditar) {
             // En modo Editar: si la evidencia ya existía en BD, la marcamos para eliminarla.
             if (ev.getId_evidencia() > 0) {
-                listaIdsFotosEliminadas.add(ev.getId_evidencia());
+                listaFotosEliminadas.add(ev);
             } else {
                 listaFotosNuevas.remove(ev);
+                EjecutorGoogle.ejecutarSinReintento(
+                    () -> GoogleServicesProvider.eliminarArchivoDrive(ev.getId_google_drive()),
+                    borroGoogle -> {
+                        if (!isDisplayable()) {
+                            return;
+                        }
+                        if (!borroGoogle) {
+                            Notifications.getInstance().show(Notifications.Type.WARNING,
+                                    Notifications.Location.TOP_LEFT,
+                                    "No se pudo eliminar la imagen de Drive. Intentelo de nuevo con internet.");
+                        }
+                    },
+                    error -> {
+                        if (!isDisplayable()) {
+                            return;
+                        }
+                        Notifications.getInstance().show(Notifications.Type.WARNING,
+                                Notifications.Location.TOP_LEFT, EjecutorGoogle.mensajeDeError(error));
+                    });
             }
         } else {
-            // Sin modo de edición activo: eliminarla directamente de la BD.
-            if (ev.getId_evidencia() > 0) {
-                EvidenciaDAO evidenciaDAO = new EvidenciaDAO();
-                evidenciaDAO.eliminarEvidencia(ev.getId_evidencia());
-            }
+                // Sin modo de edición activo: eliminarla directamente de la BD.
+                if (ev.getId_evidencia() > 0) {
+                    EvidenciaDAO evidenciaDAO = new EvidenciaDAO();
+                    EjecutorGoogle.ejecutarSinReintento(
+                        () ->   GoogleServicesProvider.eliminarArchivoDrive(ev.getId_google_drive()),
+                        borroGoogle -> {
+                            if (!isDisplayable()) {
+                                return;
+                            }
+                            if (borroGoogle) {
+                                evidenciaDAO.eliminarEvidencia(ev.getId_evidencia());
+                                evidenciasVisibles.remove(indice);
+                                modeloLista.remove(indice);
+                                t_evidencia.setText("");
+                                cargar_foto();
+                                Notifications.getInstance().show(Notifications.Type.SUCCESS,
+                                Notifications.Location.TOP_LEFT, "Evidencia eliminada.");
+                           } else {
+                                Notifications.getInstance().show(Notifications.Type.WARNING,
+                                Notifications.Location.TOP_LEFT, "Intentelo de nuevo con internet.");
+                        }
+                    },
+                        error -> {
+                            if (!isDisplayable()) {
+                                return;
+                            }
+                            Notifications.getInstance().show(Notifications.Type.WARNING,
+                                    Notifications.Location.TOP_LEFT, EjecutorGoogle.mensajeDeError(error));
+                        });
+                    return;
+                }
         }
 
         evidenciasVisibles.remove(indice);

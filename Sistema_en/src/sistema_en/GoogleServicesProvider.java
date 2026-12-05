@@ -27,6 +27,7 @@ import com.google.api.services.sheets.v4.model.ValueRange;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import com.google.api.services.sheets.v4.model.BatchUpdateSpreadsheetRequest;
 import com.google.api.services.sheets.v4.model.Border;
@@ -359,24 +360,76 @@ public class GoogleServicesProvider {
     /**
      * Borra el evento del calendario del trabajo.
      *
-     * No hay disparador automatico porque el trabajo no tiene estado de
-     * cancelacion: nace en la cotizacion y su fecha de inicio se fija despues,
-     * asi que no existe un momento del flujo en el que el evento sobre.
+     * <p>Es idempotente: un id vacio o un evento que ya no existe (404) se
+     * consideran un borrado exitoso. Asi se puede reintentar el borrado de un
+     * trabajo aunque una parte de sus recursos remotos ya se haya eliminado.</p>
      *
      * @param idEvento id del evento a eliminar
-     * @return true si Google confirmo el borrado
+     * @return {@code true} si se elimino o ya no existia, {@code false} ante
+     *         cualquier otro error
      */
     public static boolean eliminarEventoTrabajo(String idEvento) {
         if (idEvento == null || idEvento.isBlank()) {
-            return false;
+            return true;
         }
         try {
             getCalendarService().events().delete("primary", idEvento).execute();
             System.out.println("✅ Evento eliminado de Google Calendar.");
             return true;
+        } catch (com.google.api.client.http.HttpResponseException e) {
+            return e.getStatusCode() == 404;
         } catch (Exception e) {
             System.out.println("❌ Error al eliminar el evento en Google Calendar:");
             e.printStackTrace();
+            return false;
+        }
+    }
+
+    /**
+     * Elimina los recursos remotos asociados a un trabajo: su carpeta de Drive
+     * (con todo su contenido) y su evento de Calendar.
+     *
+     * <p>Se ejecuta fuera del hilo de Swing, normalmente desde
+     * {@link EjecutorGoogle}. Cada borrado es idempotente, de modo que si se
+     * reintenta la operacion los recursos que ya no existen no la bloquean.</p>
+     *
+     * @param idCarpeta id de la carpeta del trabajo en Drive
+     * @param idEvento  id del evento del trabajo en Calendar
+     * @return {@code true} si ambos recursos quedaron eliminados o ya no existian
+     */
+    public static boolean eliminarRecursosTrabajo(String idCarpeta, String idEvento) {
+        // Si la carpeta no se puede borrar, no se toca el evento: el trabajo
+        // sigue existiendo y conviene conservar su calendario hasta reintentar.
+        if (!eliminarArchivoDrive(idCarpeta)) {
+            return false;
+        }
+        return eliminarEventoTrabajo(idEvento);
+    }
+
+    /**
+     * Elimina un archivo de Google Drive.
+     *
+     * <p>Si el archivo ya no existe (404) o el id viene vacio, se considera que
+     * el objetivo ya esta cumplido y se devuelve {@code true}.</p>
+     *
+     * @param idArchivo id del archivo de Google Drive a eliminar
+     * @return {@code true} si se elimino o ya no existia, {@code false} ante
+     *         cualquier otro error
+     */
+    public static boolean eliminarArchivoDrive(String idArchivo) {
+        if (idArchivo == null || idArchivo.isBlank()) {
+            return true;
+        }
+        try {
+            Drive service = new Drive.Builder(HTTP_TRANSPORT, JSON_FACTORY,
+                    getCredentials(HTTP_TRANSPORT))
+                    .setApplicationName(APPLICATION_NAME)
+                    .build();
+            service.files().delete(idArchivo).execute();
+            return true;
+        } catch (com.google.api.client.http.HttpResponseException e) {
+            return e.getStatusCode() == 404;
+        } catch (Exception e) {
             return false;
         }
     }
@@ -631,7 +684,8 @@ public class GoogleServicesProvider {
             try {
                 Drive.Files.List request = service.files().list()
                         // linea anterior .setQ("name = '" + nombreArchivo + "' and trashed = false")
-                        .setQ("name = '" + nombreArchivo + "' and '" + ruta + "' in parents and trashed = false")
+                        .setQ("name = '" + nombreArchivo + "' and trashed = false")
+                        //.setQ("name = '" + nombreArchivo + "' and '" + ruta + "' in parents and trashed = false")
                         .setSpaces("drive")
                         .setFields("files(id, name)");
                 com.google.api.services.drive.model.FileList files = request.execute();
@@ -1208,6 +1262,141 @@ public class GoogleServicesProvider {
         return null;
     }
 }
+
+    /**
+     * Limpia las carpetas de trabajo que ya no tienen un trabajo en la base de
+     * datos.
+     *
+     * <p>Solo mira las carpetas hijas de {@code Trabajos} cuyo nombre empieza
+     * por {@code Trabajo_}. Nunca toca la carpeta raiz {@code Trabajos}, ni las
+     * carpetas globales {@code Cotizaciones} o {@code Base de datos}, ni
+     * archivos sueltos.</p>
+     *
+     * <p>Se ejecuta fuera del hilo de Swing, desde {@link EjecutorGoogle}.</p>
+     *
+     * @return arreglo de dos posiciones: {eliminadas, fallidas}
+     */
+    public static int[] limpiarCarpetasTrabajoHuerfanas() {
+        TrabajoDAO dao = new TrabajoDAO();
+
+        // Sin datos confiables de la base no se borra nada en Drive: un fallo
+        // de conexion devuelve null y no debe confundirse con "no hay trabajos".
+        Set<Integer> idsTrabajo = dao.obtenerIdsTrabajo();
+        if (idsTrabajo == null || idsTrabajo.isEmpty()) {
+            return new int[]{0, 0};
+        }
+
+        return limpiarCarpetasTrabajoHuerfanas(
+                dao.obtenerIdsCarpetas(),
+                dao.obtenerNombresCarpetasEsperadas(),
+                idsTrabajo);
+    }
+
+    /**
+     * Version que recibe los datos validos ya consultados, para poder probarla
+     * sin depender de la base de datos.
+     *
+     * @param idsCarpetaValidos   ids de carpeta referenciados por trabajos
+     * @param nombresCarpetaValidos nombres de carpeta esperados
+     * @param idsTrabajoValidos   ids de trabajos existentes
+     * @return arreglo de dos posiciones: {eliminadas, fallidas}
+     */
+    public static int[] limpiarCarpetasTrabajoHuerfanas(Set<String> idsCarpetaValidos,
+            Set<String> nombresCarpetaValidos, Set<Integer> idsTrabajoValidos) {
+
+        if (!estaConectado()) {
+            return new int[]{0, 0};
+        }
+
+        int eliminadas = 0;
+        int fallidas = 0;
+
+        try {
+            final HttpTransport HTTP_TRANSPORT = new com.google.api.client.http.javanet.NetHttpTransport();
+            Drive service = new Drive.Builder(HTTP_TRANSPORT, JSON_FACTORY, getCredentials(HTTP_TRANSPORT))
+                    .setApplicationName(APPLICATION_NAME)
+                    .build();
+
+            String idTrabajos = buscarCarpeta(service, "Trabajos", null);
+            if (idTrabajos == null) {
+                return new int[]{0, 0};
+            }
+
+            String query = "'" + idTrabajos + "' in parents "
+                    + "and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+
+            com.google.api.services.drive.model.FileList resultado = service.files().list()
+                    .setQ(query)
+                    .setSpaces("drive")
+                    .setFields("files(id, name)")
+                    .execute();
+
+            List<com.google.api.services.drive.model.File> carpetas = resultado.getFiles();
+            if (carpetas == null) {
+                return new int[]{0, 0};
+            }
+
+            for (com.google.api.services.drive.model.File carpeta : carpetas) {
+                String nombre = carpeta.getName();
+                String id = carpeta.getId();
+
+                if (nombre == null || !nombre.startsWith("Trabajo_") || id == null) {
+                    continue;
+                }
+
+                int idTrabajo = extraerIdTrabajoDeCarpeta(nombre);
+                if (idTrabajo <= 0) {
+                    // Nombre no reconocido: se deja intacto para no borrar una
+                    // carpeta creada a mano con un formato distinto.
+                    continue;
+                }
+
+                boolean valida = (idsCarpetaValidos != null && idsCarpetaValidos.contains(id))
+                        || (nombresCarpetaValidos != null && nombresCarpetaValidos.contains(nombre))
+                        || (idsTrabajoValidos != null && idsTrabajoValidos.contains(idTrabajo));
+
+                if (valida) {
+                    continue;
+                }
+
+                try {
+                    service.files().delete(id).execute();
+                    eliminadas++;
+                    System.out.println("🗑️ Carpeta huerfana eliminada de Drive: " + nombre);
+                } catch (Exception e) {
+                    fallidas++;
+                    System.err.println("No se pudo eliminar la carpeta huerfana " + nombre + ": " + e.getMessage());
+                }
+            }
+        } catch (Exception e) {
+            fallidas++;
+            System.err.println("Error al limpiar las carpetas huerfanas de Drive: " + e.getMessage());
+        }
+
+        return new int[]{eliminadas, fallidas};
+    }
+
+    /**
+     * Extrae el id de trabajo del nombre de una carpeta con el formato
+     * {@code Trabajo_<id>_...} o {@code Trabajo_<id>}.
+     *
+     * @param nombreCarpeta nombre de la carpeta
+     * @return id del trabajo, o -1 si el nombre no tiene el formato esperado
+     */
+    private static int extraerIdTrabajoDeCarpeta(String nombreCarpeta) {
+        if (nombreCarpeta == null) {
+            return -1;
+        }
+        String[] partes = nombreCarpeta.split("_");
+        if (partes.length < 2) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(partes[1]);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
 
     /**
      * Obtiene el id de la carpeta "Base de datos" de Drive, creandola si no

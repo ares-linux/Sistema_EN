@@ -149,7 +149,7 @@ public final class EjecutorGoogle {
 
     /**
      * Devuelve un mensaje apto para mostrar al usuario. Delega en
-     * {@link Internet} para no repetir la distincion entre fallo de red y
+     * {@link internet} para no repetir la distincion entre fallo de red y
      * error de logica en cada punto de llamada.
      *
      * @param error excepcion producida por la operacion
@@ -159,7 +159,7 @@ public final class EjecutorGoogle {
         if (error instanceof SinConexionException) {
             return SIN_CONEXION;
         }
-        return Internet.mensajeDeFallo(error);
+        return internet.mensajeDeFallo(error);
     }
 
     private static <T> void encolar(Callable<T> tarea, boolean permiteReintento,
@@ -202,7 +202,7 @@ public final class EjecutorGoogle {
         try {
             return tarea.call();
         } catch (Throwable e) {
-            if (!permiteReintento || !Internet.esFalloDeRedTransitorio(e)) {
+            if (!permiteReintento || !internet.esFalloDeRedTransitorio(e)) {
                 throw e;
             }
             esperar(ESPERA_REINTENTO_MS);
@@ -221,11 +221,11 @@ public final class EjecutorGoogle {
      * trabajar al usuario sin motivo.
      */
     private static void verificarAcceso() throws SinConexionException {
-        if (Internet.hayConexionSinCache()) {
+        if (internet.hayConexionSinCache()) {
             return;
         }
         esperar(ESPERA_REINTENTO_MS);
-        if (!Internet.hayConexionSinCache()) {
+        if (!internet.hayConexionSinCache()) {
             throw new SinConexionException(SIN_CONEXION);
         }
     }

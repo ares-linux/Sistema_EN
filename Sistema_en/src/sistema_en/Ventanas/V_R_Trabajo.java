@@ -974,27 +974,113 @@ public class V_R_Trabajo extends javax.swing.JFrame {
 
         String idString = Tabla_trabajos.getValueAt(filaSeleccionada, 0).toString();
         int id = Integer.parseInt(idString);
-        //String id_trabajo = Tabla_trabajos.getValueAt(filaSeleccionada, 0).toString();
 
-        int respuesta = JOptionPane.showConfirmDialog( this, "¿Estás seguro de que deseas eliminar este trabajo: " + id + "?",  "Confirmar Eliminación",  JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        int respuesta = JOptionPane.showConfirmDialog(this,
+                "¿Estás seguro de que deseas eliminar el trabajo " + id + "?\n\n"
+                + "También se eliminarán de forma permanente:\n"
+                + "• Sus cotizaciones y detalles de cotización.\n"
+                + "• Sus pagos.\n"
+                + "• Sus bitácoras y evidencias.\n"
+                + "• Su carpeta de Google Drive, si existe.\n"
+                + "• Su evento de Google Calendar, si existe.\n\n"
+                + "El cliente que tiene asociado el trabajo NO se elimina.",
+                "Confirmar Eliminación",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
 
-        if (respuesta == JOptionPane.YES_OPTION) {
-   
-            TrabajoDAO dao = new TrabajoDAO();
-            boolean eliminadoExitoso = dao.eliminarTrabajo(id);
+        if (respuesta != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        TrabajoDAO dao = new TrabajoDAO();
+        Trabajo trabajo = dao.obtenerTrabajo(id);
+
+        if (trabajo == null) {
+            JOptionPane.showMessageDialog(this,
+                    "No se pudo leer el trabajo de la base de datos. No se eliminó nada.",
+                    "Error", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        String idCarpeta = trabajo.getId_carpeta();
+        String idEvento = trabajo.getId_evento();
+
+        boolean sinRecursosGoogle = (idCarpeta == null || idCarpeta.isBlank())
+                && (idEvento == null || idEvento.isBlank());
+
+        b_eliminar.setEnabled(false);
+
+        if (sinRecursosGoogle) {
+            eliminarTrabajoDeBaseDatos(id, dao);
+            return;
+        }
+
+        // Sin reintento: los borrados remotos ya son idempotentes, y el usuario
+        // puede volver a intentar el trabajo completo si algo falla.
+        EjecutorGoogle.ejecutarSinReintento(
+                () -> GoogleServicesProvider.eliminarRecursosTrabajo(idCarpeta, idEvento),
+                eliminadoGoogle -> {
+
+                    if (!isDisplayable()) {
+                        return;
+                    }
+
+                    if (Boolean.TRUE.equals(eliminadoGoogle)) {
+                        eliminarTrabajoDeBaseDatos(id, dao);
+                    } else {
+                        b_eliminar.setEnabled(true);
+                        JOptionPane.showMessageDialog(this,
+                                "No se pudieron eliminar todos los recursos de Google del trabajo.\n\n"
+                                + "El trabajo NO se borró de la base de datos para no perder la referencia\n"
+                                + "a su carpeta de Drive o a su evento de Calendar.\n\n"
+                                + "Revisá la conexión a internet y volvé a intentarlo.",
+                                "Error al eliminar en Google",
+                                JOptionPane.ERROR_MESSAGE);
+                    }
+                },
+                error -> {
+
+                    if (!isDisplayable()) {
+                        return;
+                    }
+
+                    b_eliminar.setEnabled(true);
+                    JOptionPane.showMessageDialog(this,
+                            "No se pudieron eliminar los recursos de Google del trabajo.\n\n"
+                            + EjecutorGoogle.mensajeDeError(error) + "\n\n"
+                            + "El trabajo NO se borró de la base de datos. Volvé a intentarlo.",
+                            "Error al eliminar en Google",
+                            JOptionPane.ERROR_MESSAGE);
+                });
+    }//GEN-LAST:event_b_eliminarActionPerformed
+
+    /**
+     * Borra el trabajo y sus dependencias en la base de datos y actualiza la
+     * interfaz. Debe ejecutarse en el hilo de eventos de Swing.
+     *
+     * @param id  id del trabajo
+     * @param dao acceso a datos ya construido
+     */
+    private void eliminarTrabajoDeBaseDatos(int id, TrabajoDAO dao) {
+        if (!isDisplayable()) {
+            return;
+        }
+
+        boolean eliminadoExitoso = dao.eliminarTrabajo(id);
+        b_eliminar.setEnabled(true);
 
         if (eliminadoExitoso) {
-            //JOptionPane.showMessageDialog(this, "¡Trabajo eliminado con éxito!");
             eliminacion_exitosa();
             limpiar_text();
-            llenar_tabla(); 
+            llenar_tabla();
             desbloquear_botones();
             bloquear_text();
         } else {
-            JOptionPane.showMessageDialog(this, "Hubo un error al intentar eliminar el registro de la base de datos.", "Error", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this,
+                    "No se pudo eliminar el trabajo de la base de datos. No se borró ningún registro.",
+                    "Error", JOptionPane.ERROR_MESSAGE);
         }
     }
-    }//GEN-LAST:event_b_eliminarActionPerformed
 
     private void b_nuevoKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_b_nuevoKeyPressed
         int Tecla_presionada = evt.getKeyCode();

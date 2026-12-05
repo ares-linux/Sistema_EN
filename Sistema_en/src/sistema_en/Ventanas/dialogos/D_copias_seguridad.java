@@ -5,12 +5,15 @@
 package sistema_en.Ventanas.dialogos;
 
 import dao.ConfiguracionesDAO;
+import dao.InicializadorBD;
+import dao.TrabajoDAO;
 import java.awt.Color;
 import java.io.File;
 import java.time.LocalDate;
 import java.util.List;
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
+import sistema_en.Carpetas;
 import sistema_en.Conexion;
 import sistema_en.EjecutorGoogle;
 import sistema_en.GoogleServicesProvider;
@@ -165,6 +168,7 @@ public class D_copias_seguridad extends javax.swing.JDialog {
         jSeparator1 = new javax.swing.JSeparator();
         jSeparator2 = new javax.swing.JSeparator();
         b_copia = new javax.swing.JButton();
+        b_limpiar = new javax.swing.JButton();
         b_base = new javax.swing.JButton();
         t_base = new javax.swing.JTextField();
         jLabel3 = new javax.swing.JLabel();
@@ -348,6 +352,20 @@ public class D_copias_seguridad extends javax.swing.JDialog {
         gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
         gridBagConstraints.insets = new java.awt.Insets(10, 10, 10, 10);
         getContentPane().add(b_copia, gridBagConstraints);
+
+        b_limpiar.setText("Limpiar datos y archivos huérfanos");
+        b_limpiar.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                b_limpiarActionPerformed(evt);
+            }
+        });
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 16;
+        gridBagConstraints.gridwidth = 2;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.insets = new java.awt.Insets(10, 10, 10, 10);
+        getContentPane().add(b_limpiar, gridBagConstraints);
 
         b_base.setText("...");
         b_base.addActionListener(new java.awt.event.ActionListener() {
@@ -614,6 +632,130 @@ public class D_copias_seguridad extends javax.swing.JDialog {
         b_copia.setText("Subir copia de seguridad ahora");
     }
 
+    private void restaurarBotonLimpiar() {
+        b_limpiar.setEnabled(true);
+        b_limpiar.setText("Limpiar datos y archivos huérfanos");
+    }
+
+    /**
+     * Limpia registros huerfanos de la base, carpetas de Drive de trabajos que
+     * ya no existen y carpetas locales de evidencias de esos trabajos.
+     *
+     * <p>La limpieza de la base se hace siempre. La de Drive requiere conexion
+     * y se ejecuta en el hilo de {@link EjecutorGoogle}. La local se ejecuta
+     * junto a la de Drive, o sola si no hay conexion.</p>
+     */
+    private void b_limpiarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_limpiarActionPerformed
+
+        int respuesta = JOptionPane.showConfirmDialog(this,
+                "Se eliminarán de forma permanente:\n\n"
+                + "• Registros huérfanos de la base de datos: cotizaciones, pagos,\n"
+                + "  bitácoras, evidencias y detalles sin su registro padre.\n"
+                + "• Carpetas de trabajos eliminados en Google Drive\n"
+                + "  (solo dentro de Trabajos/Trabajo_*).\n"
+                + "• Carpetas locales de evidencias de trabajos eliminados.\n\n"
+                + "Las cotizaciones independientes (sin trabajo) se conservan.\n\n"
+                + "¿Desea continuar?",
+                "Limpiar datos y archivos huérfanos",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+
+        if (respuesta != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        b_limpiar.setEnabled(false);
+        b_limpiar.setText("Limpiando...");
+
+        int[] conteosBD = InicializadorBD.limpiarRegistrosHuerfanos(Conexion.rutaArchivoBD());
+        if (conteosBD == null) {
+            restaurarBotonLimpiar();
+            JOptionPane.showMessageDialog(this,
+                    "No se pudo limpiar la base de datos. No se eliminaron archivos.",
+                    "Error", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        int registrosBD = 0;
+        for (int conteo : conteosBD) {
+            registrosBD += conteo;
+        }
+        final int registrosBDFinal = registrosBD;
+
+        TrabajoDAO trabajoDao = new TrabajoDAO();
+        java.util.Set<Integer> idsTrabajo = trabajoDao.obtenerIdsTrabajo();
+
+        if (idsTrabajo == null || idsTrabajo.isEmpty()) {
+            restaurarBotonLimpiar();
+            JOptionPane.showMessageDialog(this,
+                    "Se limpiaron " + registrosBD + " registros de la base de datos,\n"
+                    + "pero no se pudieron validar los trabajos existentes.\n\n"
+                    + "Por seguridad no se eliminó ninguna carpeta de Drive ni local.",
+                    "Limpieza de huérfanos",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        if (!GoogleServicesProvider.estaConectado()) {
+            int[] locales = Carpetas.limpiarCarpetasLocalesHuerfanas(idsTrabajo);
+            restaurarBotonLimpiar();
+            JOptionPane.showMessageDialog(this,
+                    "Limpieza completada (sin conexión a Google Drive):\n\n"
+                    + "• Registros eliminados de la base: " + registrosBD + "\n"
+                    + "  (evidencias " + conteosBD[0]
+                    + ", detalles " + conteosBD[1]
+                    + ", cotizaciones " + conteosBD[2]
+                    + ", bitácoras " + conteosBD[3]
+                    + ", pagos " + conteosBD[4] + ")\n"
+                    + "• Carpetas locales eliminadas: " + locales[0] + "\n"
+                    + "• Carpetas locales con error: " + locales[1] + "\n\n"
+                    + "Para limpiar Google Drive, vinculá la cuenta e intentá de nuevo.",
+                    "Limpieza de huérfanos",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        EjecutorGoogle.ejecutarSinReintento(() -> {
+            int[] drive = GoogleServicesProvider.limpiarCarpetasTrabajoHuerfanas();
+            int[] locales = Carpetas.limpiarCarpetasLocalesHuerfanas(idsTrabajo);
+            return new int[]{drive[0], drive[1], locales[0], locales[1]};
+        }, resultado -> {
+
+            if (!isDisplayable()) {
+                return;
+            }
+
+            restaurarBotonLimpiar();
+            JOptionPane.showMessageDialog(this,
+                    "Limpieza completada:\n\n"
+                    + "• Registros eliminados de la base: " + registrosBDFinal + "\n"
+                    + "  (evidencias " + conteosBD[0]
+                    + ", detalles " + conteosBD[1]
+                    + ", cotizaciones " + conteosBD[2]
+                    + ", bitácoras " + conteosBD[3]
+                    + ", pagos " + conteosBD[4] + ")\n"
+                    + "• Carpetas de Drive eliminadas: " + resultado[0] + "\n"
+                    + "• Carpetas de Drive con error: " + resultado[1] + "\n"
+                    + "• Carpetas locales eliminadas: " + resultado[2] + "\n"
+                    + "• Carpetas locales con error: " + resultado[3],
+                    "Limpieza de huérfanos",
+                    JOptionPane.INFORMATION_MESSAGE);
+        }, error -> {
+
+            if (!isDisplayable()) {
+                return;
+            }
+
+            restaurarBotonLimpiar();
+            JOptionPane.showMessageDialog(this,
+                    "Se limpiaron " + registrosBDFinal + " registros de la base de datos,\n"
+                    + "pero no se pudieron limpiar las carpetas de Google Drive.\n\n"
+                    + EjecutorGoogle.mensajeDeError(error),
+                    "Limpieza parcial",
+                    JOptionPane.WARNING_MESSAGE);
+        });
+    }//GEN-LAST:event_b_limpiarActionPerformed
+
     private void b_copiaActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_copiaActionPerformed
 
         if (!GoogleServicesProvider.estaConectado()) {
@@ -687,6 +829,7 @@ public class D_copias_seguridad extends javax.swing.JDialog {
     private javax.swing.JButton b_cancelar;
     private javax.swing.JButton b_copia;
     private javax.swing.JButton b_cuenta;
+    private javax.swing.JButton b_limpiar;
     private javax.swing.JCheckBox ch_copias_cotizaciones;
     private javax.swing.JCheckBox ch_manual;
     private javax.swing.JCheckBox ch_preguntar;

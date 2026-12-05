@@ -4,6 +4,7 @@ import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashSet;
 import java.util.Set;
@@ -261,6 +262,11 @@ public class InicializadorBD {
                 }
             }
             asegurarMigraciones(con);
+            try {
+                limpiarRegistrosHuerfanos(con);
+            } catch (Exception e) {
+                System.err.println("No se pudieron limpiar los registros huerfanos: " + e.getMessage());
+            }
             return true;
         } catch (Exception e) {
             System.err.println("Error al asegurar el esquema de la base de datos: " + e.getMessage());
@@ -334,6 +340,11 @@ public class InicializadorBD {
                 }
             }
             asegurarMigraciones(con);
+            try {
+                limpiarRegistrosHuerfanos(con);
+            } catch (Exception e) {
+                System.err.println("No se pudieron limpiar los registros huerfanos: " + e.getMessage());
+            }
             return asegurarConfiguraciones(rutaCompleta);
         } catch (Exception e) {
             System.err.println("Error al crear la base de datos: " + e.getMessage());
@@ -342,6 +353,110 @@ public class InicializadorBD {
             if (con != null) {
                 try { con.close(); } catch (Exception e) { }
             }
+        }
+    }
+
+    /**
+     * Limpia los registros que quedaron apuntando a un padre inexistente.
+     *
+     * <p>Es idempotente y se ejecuta al asegurar el esquema. No toca clientes,
+     * trabajadores ni cotizaciones independientes (con id_trabajo nulo). Se
+     * usa una transaccion para que la limpieza sea todo o nada.</p>
+     *
+     * @param rutaCompleta ruta del archivo SQLite
+     * @return conteos en el orden evidencias, detalles, cotizaciones,
+     *         bitacoras y pagos; {@code null} si no se pudo ejecutar
+     */
+    public static int[] limpiarRegistrosHuerfanos(String rutaCompleta) {
+        if (rutaCompleta == null || rutaCompleta.isBlank()) {
+            return null;
+        }
+        Connection con = DriverManagerSqliteConectar(rutaCompleta);
+        if (con == null) {
+            return null;
+        }
+        try {
+            return limpiarRegistrosHuerfanos(con);
+        } catch (Exception e) {
+            System.err.println("Error al limpiar los registros huerfanos: " + e.getMessage());
+            return null;
+        } finally {
+            try { con.close(); } catch (Exception e) { }
+        }
+    }
+
+    /**
+     * Version interna que reutiliza una conexion ya abierta.
+     *
+     * @param con conexion a la base de datos
+     * @return conteos de filas eliminadas por tabla
+     * @throws SQLException si falla algun borrado
+     */
+    private static int[] limpiarRegistrosHuerfanos(Connection con) throws SQLException {
+        int[] conteos = new int[5];
+        boolean autoCommitOriginal = con.getAutoCommit();
+        con.setAutoCommit(false);
+        try {
+            // Evidencias sin bitacora o ligadas a una bitacora de un trabajo
+            // que ya no existe. Se hace antes de borrar las bitacoras.
+            conteos[0] = ejecutarDelete(con,
+                    "DELETE FROM Evidencia WHERE id_bitacora IS NOT NULL AND NOT EXISTS ("
+                    + "SELECT 1 FROM Bitacora b WHERE b.id_bitacora = Evidencia.id_bitacora "
+                    + "AND (b.id_trabajo IS NULL OR b.id_trabajo IN (SELECT id_trabajo FROM Trabajo)))");
+
+            // Detalles sin cotizacion o ligados a una cotizacion huerfana.
+            // Se hace antes de borrar las cotizaciones.
+            conteos[1] = ejecutarDelete(con,
+                    "DELETE FROM Detalles_cotizacion WHERE id_cotizacion IS NOT NULL AND NOT EXISTS ("
+                    + "SELECT 1 FROM Cotizacion c WHERE c.id_cotizacion = Detalles_cotizacion.id_cotizacion "
+                    + "AND (c.id_trabajo IS NULL OR c.id_trabajo IN (SELECT id_trabajo FROM Trabajo)))");
+
+            conteos[2] = ejecutarDelete(con,
+                    "DELETE FROM Cotizacion WHERE id_trabajo IS NOT NULL "
+                    + "AND id_trabajo NOT IN (SELECT id_trabajo FROM Trabajo)");
+
+            conteos[3] = ejecutarDelete(con,
+                    "DELETE FROM Bitacora WHERE id_trabajo IS NOT NULL "
+                    + "AND id_trabajo NOT IN (SELECT id_trabajo FROM Trabajo)");
+
+            conteos[4] = ejecutarDelete(con,
+                    "DELETE FROM Pago WHERE id_trabajo IS NOT NULL "
+                    + "AND id_trabajo NOT IN (SELECT id_trabajo FROM Trabajo)");
+
+            con.commit();
+
+            int total = 0;
+            for (int conteo : conteos) {
+                total += conteo;
+            }
+            if (total > 0) {
+                System.out.println("[limpieza] registros huerfanos eliminados: "
+                        + "evidencias=" + conteos[0]
+                        + " detalles=" + conteos[1]
+                        + " cotizaciones=" + conteos[2]
+                        + " bitacoras=" + conteos[3]
+                        + " pagos=" + conteos[4]);
+            }
+            return conteos;
+        } catch (SQLException e) {
+            try {
+                con.rollback();
+            } catch (SQLException ex) {
+                System.err.println("Error al revertir la limpieza: " + ex.getMessage());
+            }
+            throw e;
+        } finally {
+            try {
+                con.setAutoCommit(autoCommitOriginal);
+            } catch (SQLException e) {
+                System.err.println("Error al restaurar el autocommit: " + e.getMessage());
+            }
+        }
+    }
+
+    private static int ejecutarDelete(Connection con, String sql) throws SQLException {
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            return ps.executeUpdate();
         }
     }
 

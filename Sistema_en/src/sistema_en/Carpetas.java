@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Set;
 
 /**
  * Utilidades para crear, verificar y mover las carpetas locales que usa la
@@ -112,6 +113,90 @@ public class Carpetas {
         
         return exito_cambiar_carpeta_cotizaciones;
         
+    }
+
+    /**
+     * Elimina las carpetas locales de evidencias de trabajos que ya no existen.
+     *
+     * <p>Solo revisa {@code Pictures/Sistema_EN} (o su equivalente en el
+     * sistema operativo) y solo borra carpetas cuyo nombre empieza por
+     * {@code Trabajo_}. No toca ningun otro archivo ni carpeta.</p>
+     *
+     * @param idsTrabajoValidos ids de los trabajos que siguen existiendo
+     * @return arreglo de dos posiciones: {eliminadas, fallidas}
+     */
+    public static int[] limpiarCarpetasLocalesHuerfanas(Set<Integer> idsTrabajoValidos) {
+        int eliminadas = 0;
+        int fallidas = 0;
+
+        Path base = ObtenerImagenes.obtenerCarpetaImagenes().resolve("Sistema_EN");
+        if (!Files.isDirectory(base)) {
+            return new int[]{0, 0};
+        }
+
+        // Sin una lista confiable de trabajos no se borra nada: un fallo de
+        // consulta no debe interpretarse como "no existe ningun trabajo".
+        if (idsTrabajoValidos == null || idsTrabajoValidos.isEmpty()) {
+            return new int[]{0, 0};
+        }
+
+        Set<Integer> validos = idsTrabajoValidos;
+
+        try (java.util.stream.Stream<Path> hijos = Files.list(base)) {
+            java.util.Iterator<Path> it = hijos.iterator();
+            while (it.hasNext()) {
+                Path hijo = it.next();
+                if (!Files.isDirectory(hijo)) {
+                    continue;
+                }
+
+                Integer idTrabajo = extraerIdTrabajoDeCarpetaLocal(hijo.getFileName().toString());
+                if (idTrabajo == null || validos.contains(idTrabajo)) {
+                    continue;
+                }
+
+                try {
+                    eliminarRecursivo(hijo);
+                    eliminadas++;
+                    System.out.println("🗑️ Carpeta local huerfana eliminada: " + hijo);
+                } catch (IOException e) {
+                    fallidas++;
+                    System.err.println("No se pudo eliminar la carpeta local " + hijo + ": " + e.getMessage());
+                }
+            }
+        } catch (IOException e) {
+            fallidas++;
+            System.err.println("Error al limpiar las carpetas locales huerfanas: " + e.getMessage());
+        }
+
+        return new int[]{eliminadas, fallidas};
+    }
+
+    private static Integer extraerIdTrabajoDeCarpetaLocal(String nombreCarpeta) {
+        if (nombreCarpeta == null || !nombreCarpeta.startsWith("Trabajo_")) {
+            return null;
+        }
+        String[] partes = nombreCarpeta.split("_");
+        if (partes.length < 2) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(partes[1]);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static void eliminarRecursivo(Path ruta) throws IOException {
+        if (Files.isDirectory(ruta)) {
+            try (java.util.stream.Stream<Path> hijos = Files.list(ruta)) {
+                java.util.Iterator<Path> it = hijos.iterator();
+                while (it.hasNext()) {
+                    eliminarRecursivo(it.next());
+                }
+            }
+        }
+        Files.deleteIfExists(ruta);
     }
  
 /**

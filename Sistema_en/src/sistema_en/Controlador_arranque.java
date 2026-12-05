@@ -66,6 +66,14 @@ public class Controlador_arranque {
             System.err.println("Error al mostrar el asistente de base de datos: " + e.getMessage());
             resultado[0] = false;
         }
+
+        if (resultado[0]) {
+            // La base pudo haberse restaurado desde Drive o elegido manualmente:
+            // se asegura el esquema y se limpian los registros huerfanos.
+            String rutaFinal = Conexion.rutaArchivoBD();
+            InicializadorBD.asegurarEsquema(rutaFinal);
+            InicializadorBD.asegurarConfiguraciones(rutaFinal);
+        }
         return resultado[0];
     }
 
