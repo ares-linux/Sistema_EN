@@ -35,3 +35,8 @@ scratch/
 
 # Salida generada de tree: se regenera con "tree -I 'build|dist|.git'"
 estructura.txt
+docs/DIAGRAMAS/Diagrama_entidad_relacion.drawio
+.$Diagrama_entidad_relacion.drawio.bkp
+.$DFD_Nivel_0_Sistema_EN.drawio.bkp
+DFD_Nivel_0_Sistema_EN.drawio
+Diagrama_entidad_relacion.drawio
