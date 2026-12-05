@@ -1,4 +1,14 @@
-Version 1.2.2
+Versión 1.2.3
+
+Novedades:
+- Eliminar un trabajo ahora borra también sus cotizaciones, detalles, pagos, bitácoras y evidencias, además de su carpeta en Google Drive y el evento asociado en Google Calendar.
+- En Configuración → Copias de seguridad se añadió la opción "Limpiar datos y archivos huérfanos" para eliminar registros y carpetas que ya no pertenecen a ningún trabajo.
+- El porcentaje de IVA ahora se puede configurar y se aplica automáticamente en las cotizaciones.
+- Se añadió el acceso a la documentación técnica (Javadoc) desde Acerca de.
+- Se documentaron las reglas de negocio, el diccionario de datos y el diagrama de flujo de datos de nivel 0.
+
+Versión 1.2.2
+
 Novedades:
 - Se añadio un boton para acceder a las politicas de privacidad del programa directamente en la pagina de privacidad.
 - Se arreglo el problema de que se deformaba la Pantalla de resultados de constraste de informes.
