@@ -630,7 +630,8 @@ public class GoogleServicesProvider {
             String fileId = null;
             try {
                 Drive.Files.List request = service.files().list()
-                        .setQ("name = '" + nombreArchivo + "' and trashed = false")
+                        // linea anterior .setQ("name = '" + nombreArchivo + "' and trashed = false")
+                        .setQ("name = '" + nombreArchivo + "' and '" + ruta + "' in parents and trashed = false")
                         .setSpaces("drive")
                         .setFields("files(id, name)");
                 com.google.api.services.drive.model.FileList files = request.execute();
