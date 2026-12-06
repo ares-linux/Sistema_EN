@@ -567,8 +567,8 @@ public class D_configuraciones extends javax.swing.JDialog {
         b_carpeta_c.setEnabled(false);
         //b_logo.setEnabled(false);
         //b_vista_previa.setEnabled(false);
-        b_copias_seguridad.setEnabled(false);
-        b_cambiar_contraseña.setEnabled(false);
+        //b_copias_seguridad.setEnabled(false);
+        //b_cambiar_contraseña.setEnabled(false);
         
     }
     
@@ -576,8 +576,8 @@ public class D_configuraciones extends javax.swing.JDialog {
         b_carpeta_c.setEnabled(true);
         //b_logo.setEnabled(true);
         //b_vista_previa.setEnabled(true);
-        b_copias_seguridad.setEnabled(true);
-        b_cambiar_contraseña.setEnabled(true);
+        //b_copias_seguridad.setEnabled(true);
+        //b_cambiar_contraseña.setEnabled(true);
         
     }
        
