@@ -8,6 +8,8 @@ package sistema_en.Ventanas;
 import dao.ConfiguracionesDAO;
 import sistema_en.Ventanas.Ventanas_consultas.V_clientes;
 import sistema_en.Ventanas.Ventanas_consultas.V_trabajos;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.net.URL;
 import java.nio.file.Paths;
 import java.util.List;
@@ -16,6 +18,7 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.swing.ImageIcon;
 import javax.swing.JFrame;
+import javax.swing.KeyStroke;
 import sistema_en.Ventanas.dialogos.D_configuraciones;
 import sistema_en.Ventanas.dialogos.D_informes;
 import java.time.LocalDate;
@@ -63,7 +66,8 @@ public class V_menu extends javax.swing.JFrame {
      */
     public V_menu() {
         initComponents();
-        
+        configurarAtajos();
+
         // --- CONTROL DE FLECHAS PARA EL MENÚ CATÁLOGO ---
         m_catalogo.addMenuListener(new javax.swing.event.MenuListener() {
             @Override
@@ -414,6 +418,37 @@ public class V_menu extends javax.swing.JFrame {
         pack();
     }// </editor-fold>//GEN-END:initComponents
     
+    /**
+     * Asigna los atajos de teclado del menu principal. Se hace por codigo y
+     * fuera de initComponents para que el editor de formularios no los borre.
+     *
+     * <p>Los atajos aparecen al lado del texto de cada opcion del menu. Como
+     * se trata de accelerators de Swing, solo actuan cuando esta ventana tiene
+     * el foco; mientras hay un dialogo modal abierto no se disparan.</p>
+     *
+     * <p>Se usa Alt en vez de AltGr para cotizacion: Java informa AltGr como
+     * Ctrl+Alt, por lo que Ctrl+AltGr+C seria indistinguible de Ctrl+Alt+C
+     * (Ver clientes).</p>
+     */
+    private void configurarAtajos() {
+        int ctrlMayus = InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK;
+        int ctrlAlt = InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK;
+
+        // Registros
+        m_trabajo.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_R, ctrlMayus));
+        m_empleado.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_E, ctrlMayus));
+        m_herramienta.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_H, ctrlMayus));
+        m_cotizacion.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_P, ctrlAlt));
+
+        // Catalogo
+        m_trabajos.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_T, ctrlMayus));
+        m_clientes.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_C, ctrlAlt));
+        jMenuItem6.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_I, ctrlAlt));
+
+        // Sistema
+        jMenuItem5.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_C, ctrlMayus));
+    }
+
     public void verificar_conexion(){
      if (!GoogleServicesProvider.estaConectado()) {
             String mensaje;
