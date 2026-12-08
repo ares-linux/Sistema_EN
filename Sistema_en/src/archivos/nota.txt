@@ -1,3 +1,9 @@
+Versión 1.2.5
+
+Novedades:
+- Atajos de teclado en el menú principal: Ctrl+Mayús+R (Registrar trabajo), Ctrl+Mayús+E (Registrar empleado), Ctrl+Mayús+H (Registrar herramienta), Ctrl+Alt+P (Cotización independiente), Ctrl+Mayús+T (Ver trabajos), Ctrl+Alt+C (Ver clientes), Ctrl+Alt+I (Informes) y Ctrl+Mayús+C (Configuraciones).
+- En el formulario de cotizaciones, los botones de agregar, editar y eliminar material o concepto ahora muestran un texto descriptivo al pasar el cursor.
+
 Versión 1.2.4
 
 Novedades:
