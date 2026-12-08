@@ -460,6 +460,7 @@
                                   <Font name="Inter" size="18" style="0"/>
                                 </Property>
                                 <Property name="text" type="java.lang.String" value="+"/>
+                                <Property name="toolTipText" type="java.lang.String" value="A&#xf1;adir concepto"/>
                               </Properties>
                               <Events>
                                 <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="b_a&#xf1;adir_conceptoActionPerformed"/>
@@ -510,6 +511,7 @@
                                   <Font name="Dialog" size="18" style="1"/>
                                 </Property>
                                 <Property name="text" type="java.lang.String" value="-"/>
+                                <Property name="toolTipText" type="java.lang.String" value="Eliminar concepto"/>
                                 <Property name="maximumSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
                                   <Dimension value="[24, 31]"/>
                                 </Property>
@@ -535,6 +537,7 @@
                                   <Font name="Dialog" size="12" style="1"/>
                                 </Property>
                                 <Property name="text" type="java.lang.String" value="E"/>
+                                <Property name="toolTipText" type="java.lang.String" value="Editar concepto"/>
                                 <Property name="maximumSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
                                   <Dimension value="[24, 31]"/>
                                 </Property>
@@ -658,6 +661,7 @@
                                   <Font name="Inter" size="18" style="0"/>
                                 </Property>
                                 <Property name="text" type="java.lang.String" value="+"/>
+                                <Property name="toolTipText" type="java.lang.String" value="A&#xf1;adir material"/>
                               </Properties>
                               <Events>
                                 <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="b_a&#xf1;adir_materialesActionPerformed"/>
@@ -752,6 +756,7 @@
                                   <Font name="Dialog" size="18" style="1"/>
                                 </Property>
                                 <Property name="text" type="java.lang.String" value="-"/>
+                                <Property name="toolTipText" type="java.lang.String" value="Eliminar material"/>
                                 <Property name="maximumSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
                                   <Dimension value="[24, 31]"/>
                                 </Property>
@@ -774,6 +779,7 @@
                                   <Font name="Dialog" size="12" style="1"/>
                                 </Property>
                                 <Property name="text" type="java.lang.String" value="E"/>
+                                <Property name="toolTipText" type="java.lang.String" value="Editar material"/>
                                 <Property name="maximumSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
                                   <Dimension value="[24, 31]"/>
                                 </Property>

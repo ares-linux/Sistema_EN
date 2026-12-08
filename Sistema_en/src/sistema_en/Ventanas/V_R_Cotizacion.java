@@ -449,6 +449,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
 
         b_añadir_concepto.setFont(new java.awt.Font("Inter", 0, 18)); // NOI18N
         b_añadir_concepto.setText("+");
+        b_añadir_concepto.setToolTipText("Añadir concepto");
         b_añadir_concepto.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
                 b_añadir_conceptoActionPerformed(evt);
@@ -493,6 +494,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
 
         b_borrar_conceptos.setFont(new java.awt.Font("Dialog", 1, 18)); // NOI18N
         b_borrar_conceptos.setText("-");
+        b_borrar_conceptos.setToolTipText("Eliminar concepto");
         b_borrar_conceptos.setMaximumSize(new java.awt.Dimension(24, 31));
         b_borrar_conceptos.setMinimumSize(new java.awt.Dimension(24, 31));
         b_borrar_conceptos.setPreferredSize(new java.awt.Dimension(24, 31));
@@ -509,6 +511,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
 
         b_editar_conceptos.setFont(new java.awt.Font("Dialog", 1, 12)); // NOI18N
         b_editar_conceptos.setText("E");
+        b_editar_conceptos.setToolTipText("Editar concepto");
         b_editar_conceptos.setMaximumSize(new java.awt.Dimension(24, 31));
         b_editar_conceptos.setMinimumSize(new java.awt.Dimension(24, 31));
         b_editar_conceptos.setPreferredSize(new java.awt.Dimension(24, 31));
@@ -567,6 +570,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
 
         b_añadir_materiales.setFont(new java.awt.Font("Inter", 0, 18)); // NOI18N
         b_añadir_materiales.setText("+");
+        b_añadir_materiales.setToolTipText("Añadir material");
         b_añadir_materiales.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
                 b_añadir_materialesActionPerformed(evt);
@@ -679,6 +683,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
 
         b_borrar_materiales.setFont(new java.awt.Font("Dialog", 1, 18)); // NOI18N
         b_borrar_materiales.setText("-");
+        b_borrar_materiales.setToolTipText("Eliminar material");
         b_borrar_materiales.setMaximumSize(new java.awt.Dimension(24, 31));
         b_borrar_materiales.setMinimumSize(new java.awt.Dimension(24, 31));
         b_borrar_materiales.setPreferredSize(new java.awt.Dimension(24, 31));
@@ -690,6 +695,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
 
         b_editar_materiales.setFont(new java.awt.Font("Dialog", 1, 12)); // NOI18N
         b_editar_materiales.setText("E");
+        b_editar_materiales.setToolTipText("Editar material");
         b_editar_materiales.setMaximumSize(new java.awt.Dimension(24, 31));
         b_editar_materiales.setMinimumSize(new java.awt.Dimension(24, 31));
         b_editar_materiales.setPreferredSize(new java.awt.Dimension(24, 31));
