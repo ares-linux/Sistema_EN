@@ -111,6 +111,19 @@ public final class EjecutorGoogle {
     }
 
     /**
+     * Ejecuta una operacion sin reintento y sin mostrar dialogos. Se usa para
+     * tareas automaticas que no deben repetir efectos, como crear o borrar
+     * eventos de Calendar.
+     *
+     * @param <T>        tipo del resultado
+     * @param tarea      operacion a ejecutar en el hilo de Google
+     * @param alTerminar recibe el resultado, en el hilo de eventos
+     */
+    public static <T> void ejecutarSinReintentoSilencioso(Callable<T> tarea, Consumer<T> alTerminar) {
+        encolar(tarea, false, alTerminar, EjecutorGoogle::registrar);
+    }
+
+    /**
      * Ejecuta una operacion que no devuelve valor y no reintenta.
      *
      * @param tarea    operacion a ejecutar en el hilo de Google

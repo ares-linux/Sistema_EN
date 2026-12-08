@@ -945,6 +945,10 @@ public class V_R_Trabajo extends javax.swing.JFrame {
             if (trabajoActualizado) {
                 Tabla_trabajos.setEnabled(true);
                 edicion_exitosa(); 
+                Trabajo trabajoActual = trabajoDao.obtenerTrabajo(id_trabajo);
+                if (trabajoActual != null) {
+                    GoogleServicesProvider.sincronizarEventoConAviso(this, trabajoActual);
+                }
                 if (abierto_ficha_trabajo == false){
                     b_nuevo.setBackground(null);
                     b_cancelar.setBackground(null);
@@ -983,7 +987,8 @@ public class V_R_Trabajo extends javax.swing.JFrame {
                 + "• Sus bitácoras y evidencias.\n"
                 + "• Su carpeta de Google Drive, si existe.\n"
                 + "• Su evento de Google Calendar, si existe.\n\n"
-                + "El cliente que tiene asociado el trabajo NO se elimina.",
+                + "El cliente que tiene asociado el trabajo NO se elimina."
+                + "ESTE PROCESO ES PERMANENTE E IRREVERSIBLE",
                 "Confirmar Eliminación",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.QUESTION_MESSAGE);

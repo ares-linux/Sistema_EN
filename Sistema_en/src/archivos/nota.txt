@@ -1,3 +1,13 @@
+Versión 1.2.4
+
+Novedades:
+- Google Calendar: si se quita la fecha de inicio de un trabajo o se desactiva la creación automática de eventos, el evento correspondiente se elimina del calendario. El trabajo y su fecha de inicio se conservan en Sistema EN.
+- Al desactivar la creación automática de eventos se pide confirmación, indicando que se eliminarán los eventos creados.
+- Cada evento creado por el programa incluye un aviso 30 minutos antes, conservando los recordatorios personalizados que ya tuviera.
+- Nuevo botón «Sincronizar eventos ahora» en Configuración → Calendario para crear, actualizar o eliminar eventos sin reiniciar el programa.
+- Si no hay conexión a internet al guardar un trabajo, se avisa que el evento quedó pendiente y se reintenta al abrir el programa o al sincronizar manualmente.
+- Se corrigió el riesgo de duplicar eventos cuando falla la red durante una actualización.
+
 Versión 1.2.3
 
 Novedades:

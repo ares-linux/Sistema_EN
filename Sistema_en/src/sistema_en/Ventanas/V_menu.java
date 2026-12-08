@@ -570,6 +570,7 @@ public class V_menu extends javax.swing.JFrame {
         cargar_foto();
         verificar_conexion();
         sincronizarTrabajosPendientesEnSegundoPlano();
+        sincronizarEventosEnSegundoPlano();
     }//GEN-LAST:event_formWindowOpened
 
     /**
@@ -609,6 +610,21 @@ public class V_menu extends javax.swing.JFrame {
                         "Sincronización con Drive",
                         JOptionPane.WARNING_MESSAGE);
             }
+        });
+    }
+
+    /**
+     * Repara en segundo plano los eventos de Google Calendar que quedaron
+     * pendientes: los que no se pudieron crear o eliminar por falta de
+     * conexion, y la aplicacion unica del recordatorio de 30 minutos.
+     *
+     * Es silenciosa a proposito para no molestar al abrir el programa. El
+     * usuario recibe el aviso cuando guarda un trabajo sin conexion o cuando
+     * usa el boton "Sincronizar eventos ahora"; los fallos de arranque quedan
+     * registrados en consola y se reintentan en el siguiente arranque.
+     */
+    private void sincronizarEventosEnSegundoPlano() {
+        EjecutorGoogle.ejecutarSinReintentoSilencioso(GoogleServicesProvider::sincronizarEventosAlArrancar, resultado -> {
         });
     }
 

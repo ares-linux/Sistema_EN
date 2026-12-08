@@ -368,7 +368,7 @@ public class D_informacion_estatica extends javax.swing.JDialog {
 
             if (actualizadoExitoso) {
                 Trabajo t = dao.obtenerTrabajo(id_trabajo);
-                sistema_en.GoogleServicesProvider.crearEventoSiConfigurado(t);
+                sistema_en.GoogleServicesProvider.sincronizarEventoConAviso(this, t);
             }
             cargarTrabajo(id_trabajo);
             d_fecha_fin.setEnabled(false);
@@ -396,7 +396,7 @@ public class D_informacion_estatica extends javax.swing.JDialog {
 
             if (actualizadoExitoso) {
                 Trabajo t = dao.obtenerTrabajo(id_trabajo);
-                sistema_en.GoogleServicesProvider.crearEventoSiConfigurado(t);
+                sistema_en.GoogleServicesProvider.sincronizarEventoConAviso(this, t);
                 cargarTrabajo(id_trabajo);
                 d_fecha_inicio.setEnabled(false);
                 t_ingresar_manualmente_inicio.setBackground(null);

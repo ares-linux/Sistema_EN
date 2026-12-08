@@ -505,7 +505,7 @@ public class D_ficha_trabajo extends javax.swing.JDialog {
             
             if (actualizadoExitoso) {
                 Trabajo t = dao.obtenerTrabajo(id_trabajo);
-                sistema_en.GoogleServicesProvider.crearEventoSiConfigurado(t);
+                sistema_en.GoogleServicesProvider.sincronizarEventoConAviso(this, t);
                 desbloquear_botones();
                 t_actualizar_estado.setText("Actualizar estado");
                 t_actualizar_estado.setBackground(null);

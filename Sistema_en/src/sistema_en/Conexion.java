@@ -26,7 +26,7 @@ public class Conexion {
      * Version actual de la aplicacion. Se muestra en la pantalla de
      * bienvenida y se usa para identificar la compilacion publicada.
      */
-    public static final String VERSION_APP = "1.2.3";
+    public static final String VERSION_APP = "1.2.4";
     private static final String ARCHIVO_CONFIG = "base_de_datos.properties";
     private static final String CLAVE_RUTA = "ruta";
     private static final String NOMBRE_ARCHIVO_BD = "sistema_EN";

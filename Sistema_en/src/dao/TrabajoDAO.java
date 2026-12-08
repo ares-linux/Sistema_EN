@@ -49,36 +49,7 @@ public class TrabajoDAO {
         ps.setInt(1, id_trabajo);
         try (ResultSet rs = ps.executeQuery()) {
             if (rs.next()) {
-                Trabajo t = new Trabajo();
-
-                t.setId_trabajo(rs.getInt("id_trabajo")); 
-                t.setId_cliente(rs.getInt("id_cliente")); 
-                t.setDireccion(rs.getString("direccion"));
-                t.setDescripcion(rs.getString("descripcion"));
-
-                String fecha_cr = rs.getString("fecha_cr");
-                String hora_cr = rs.getString("hora_cr");
-                String fecha_inicio = rs.getString("fecha_inicio");
-                String fecha_fin = rs.getString("fecha_fin");
-
-                if (fecha_cr != null && !fecha_cr.trim().isEmpty()) {
-                    t.setFecha_cr(LocalDate.parse(fecha_cr));
-                }
-                if (hora_cr != null && !hora_cr.trim().isEmpty()) {
-                    t.setHora_cr(LocalTime.parse(hora_cr));
-                }
-                if (fecha_inicio != null && !fecha_inicio.trim().isEmpty()) {
-                    t.setFecha_inicio(LocalDate.parse(fecha_inicio));
-                }
-                if (fecha_fin != null && !fecha_fin.trim().isEmpty()) {
-                    t.setFecha_fin(LocalDate.parse(fecha_fin));
-                }
-
-                t.setEstado(rs.getString("estado"));
-                t.setId_evento(leerColumnaOpcional(rs, "id_evento"));
-                t.setId_carpeta(leerColumnaOpcional(rs, "id_carpeta"));
-
-                return t;
+                return mapearTrabajo(rs);
             }
         }
     } catch (SQLException e) {
@@ -87,6 +58,76 @@ public class TrabajoDAO {
 
     return null;
 }
+
+    /**
+     * Convierte la fila actual del resultado en un {@link Trabajo}.
+     *
+     * @param rs resultado posicionado en una fila de la tabla Trabajo
+     * @return el trabajo con todos sus campos
+     * @throws SQLException si falla la lectura de una columna
+     */
+    private Trabajo mapearTrabajo(ResultSet rs) throws SQLException {
+        Trabajo t = new Trabajo();
+
+        t.setId_trabajo(rs.getInt("id_trabajo"));
+        t.setId_cliente(rs.getInt("id_cliente"));
+        t.setDireccion(rs.getString("direccion"));
+        t.setDescripcion(rs.getString("descripcion"));
+
+        String fecha_cr = rs.getString("fecha_cr");
+        String hora_cr = rs.getString("hora_cr");
+        String fecha_inicio = rs.getString("fecha_inicio");
+        String fecha_fin = rs.getString("fecha_fin");
+
+        if (fecha_cr != null && !fecha_cr.trim().isEmpty()) {
+            t.setFecha_cr(LocalDate.parse(fecha_cr));
+        }
+        if (hora_cr != null && !hora_cr.trim().isEmpty()) {
+            t.setHora_cr(LocalTime.parse(hora_cr));
+        }
+        if (fecha_inicio != null && !fecha_inicio.trim().isEmpty()) {
+            t.setFecha_inicio(LocalDate.parse(fecha_inicio));
+        }
+        if (fecha_fin != null && !fecha_fin.trim().isEmpty()) {
+            t.setFecha_fin(LocalDate.parse(fecha_fin));
+        }
+
+        t.setEstado(rs.getString("estado"));
+        t.setId_evento(leerColumnaOpcional(rs, "id_evento"));
+        t.setId_carpeta(leerColumnaOpcional(rs, "id_carpeta"));
+
+        return t;
+    }
+
+    /**
+     * Devuelve los trabajos que pueden tener un evento de Calendar: los que ya
+     * tienen un id de evento o los que tienen fecha de inicio.
+     *
+     * @return lista de trabajos a revisar por la sincronizacion de Calendar
+     */
+    public List<Trabajo> obtenerTrabajosParaCalendario() {
+        List<Trabajo> lista = new ArrayList<>();
+        String sql = "SELECT * FROM Trabajo "
+                + "WHERE (id_evento IS NOT NULL AND TRIM(id_evento) <> '') "
+                + "OR (fecha_inicio IS NOT NULL AND TRIM(fecha_inicio) <> '') "
+                + "ORDER BY id_trabajo";
+
+        try (Connection con = Conexion.conectar()) {
+            if (con == null) {
+                return lista;
+            }
+            try (PreparedStatement ps = con.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    lista.add(mapearTrabajo(rs));
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Error al obtener los trabajos para Calendar: " + e.getMessage());
+        }
+
+        return lista;
+    }
     
     public int insertarTrabajo(String direccion, String descripcion, String fecha_cr, String hora_cr, String estado, int idCliente) {
     String sql = "INSERT INTO Trabajo (direccion, descripcion, fecha_cr, hora_cr, estado, id_cliente) VALUES (?, ?, ?, ?, ?, ?)";

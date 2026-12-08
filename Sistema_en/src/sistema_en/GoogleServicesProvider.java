@@ -49,6 +49,7 @@ import com.google.api.services.gmail.GmailScopes;
 import com.google.api.services.gmail.model.Message;
 import com.google.api.services.calendar.model.Event;
 import com.google.api.services.calendar.model.EventDateTime;
+import com.google.api.services.calendar.model.EventReminder;
 import dao.ConfiguracionesDAO;
 import java.time.LocalTime;
 
@@ -280,11 +281,40 @@ public class GoogleServicesProvider {
             return null;
         }
 
-        return new Event()
+        Event evento = new Event()
                 .setSummary("Trabajo: " + trabajo.getDescripcion())
                 .setDescription("Dirección: " + trabajo.getDireccion() + "\nEstado: " + trabajo.getEstado())
                 .setStart(intervalo[0])
                 .setEnd(intervalo[1]);
+        aplicarRecordatorio30(evento);
+        return evento;
+    }
+
+    /**
+     * Garantiza que el evento tenga un aviso emergente 30 minutos antes.
+     *
+     * <p>Si el evento ya tenia recordatorios personalizados se conservan, pero
+     * se elimina cualquier popup de 30 minutos repetido antes de agregar el
+     * propio. Los recordatorios predeterminados de Google no se pueden mezclar
+     * con uno personalizado, asi que se desactivan.</p>
+     *
+     * @param evento evento a modificar
+     */
+    private static void aplicarRecordatorio30(Event evento) {
+        Event.Reminders recordatorios = evento.getReminders();
+        if (recordatorios == null) {
+            recordatorios = new Event.Reminders();
+        }
+
+        List<EventReminder> avisos = recordatorios.getOverrides();
+        avisos = (avisos == null) ? new java.util.ArrayList<>() : new java.util.ArrayList<>(avisos);
+        avisos.removeIf(aviso -> "popup".equals(aviso.getMethod())
+                && Integer.valueOf(30).equals(aviso.getMinutes()));
+        avisos.add(new EventReminder().setMethod("popup").setMinutes(30));
+
+        recordatorios.setUseDefault(false);
+        recordatorios.setOverrides(avisos);
+        evento.setReminders(recordatorios);
     }
 
     /**
@@ -294,25 +324,19 @@ public class GoogleServicesProvider {
      * @param horaDefecto hora a usar cuando el trabajo no define una
      * @return id del evento creado, o {@code null} si no se pudo crear
      */
-    public static String crearEventoTrabajo(Trabajo trabajo, LocalTime horaDefecto) {
-        try {
-            Event evento = construirEvento(trabajo, horaDefecto);
-            if (evento == null) {
-                return null;
-            }
-
-            Calendar service = getCalendarService();
-
-            // Insertar el evento en el calendario principal
-            evento = service.events().insert("primary", evento).execute();
-            System.out.println("✅ Evento creado en Google Calendar. Enlace: " + evento.getHtmlLink());
-
-            return evento.getId();
-        } catch (Exception e) {
-            System.out.println("❌ Error al crear el evento en Google Calendar:");
-            e.printStackTrace();
+    public static String crearEventoTrabajo(Trabajo trabajo, LocalTime horaDefecto) throws Exception {
+        Event evento = construirEvento(trabajo, horaDefecto);
+        if (evento == null) {
             return null;
         }
+
+        Calendar service = getCalendarService();
+
+        // Insertar el evento en el calendario principal
+        evento = service.events().insert("primary", evento).execute();
+        System.out.println("✅ Evento creado en Google Calendar. Enlace: " + evento.getHtmlLink());
+
+        return evento.getId();
     }
 
     /**
@@ -328,33 +352,47 @@ public class GoogleServicesProvider {
      * @return el id del evento actualizado, o null si ya no existe en Google
      *         (por ejemplo si se borro desde el calendario a mano) y hay que crearlo
      */
-    public static String actualizarEventoTrabajo(Trabajo trabajo, LocalTime horaDefecto, String idEvento) {
+    public static String actualizarEventoTrabajo(Trabajo trabajo, LocalTime horaDefecto, String idEvento) throws Exception {
         if (idEvento == null || idEvento.isBlank()) {
             return null;
         }
-        try {
-            Event evento = construirEvento(trabajo, horaDefecto);
-            if (evento == null) {
-                return null;
-            }
 
-            Calendar service = getCalendarService();
-
-            Event existente = service.events().get("primary", idEvento).execute();
-            existente.setSummary(evento.getSummary())
-                    .setDescription(evento.getDescription())
-                    .setStart(evento.getStart())
-                    .setEnd(evento.getEnd());
-
-            existente = service.events().update("primary", idEvento, existente).execute();
-            System.out.println("✅ Evento actualizado en Google Calendar. Enlace: " + existente.getHtmlLink());
-
-            return existente.getId();
-        } catch (Exception e) {
-            System.out.println("❌ Error al actualizar el evento en Google Calendar:");
-            e.printStackTrace();
+        Event evento = construirEvento(trabajo, horaDefecto);
+        if (evento == null) {
             return null;
         }
+
+        Calendar service = getCalendarService();
+
+        Event existente;
+        try {
+            existente = service.events().get("primary", idEvento).execute();
+        } catch (com.google.api.client.http.HttpResponseException e) {
+            // Solo un 404 significa que el evento ya no existe. Un fallo de red
+            // debe propagarse para no crear un evento duplicado por error.
+            if (e.getStatusCode() == 404) {
+                return null;
+            }
+            throw e;
+        }
+
+        existente.setSummary(evento.getSummary())
+                .setDescription(evento.getDescription())
+                .setStart(evento.getStart())
+                .setEnd(evento.getEnd());
+        aplicarRecordatorio30(existente);
+
+        try {
+            existente = service.events().update("primary", idEvento, existente).execute();
+        } catch (com.google.api.client.http.HttpResponseException e) {
+            if (e.getStatusCode() == 404) {
+                return null;
+            }
+            throw e;
+        }
+        System.out.println("✅ Evento actualizado en Google Calendar. Enlace: " + existente.getHtmlLink());
+
+        return existente.getId();
     }
 
     /**
@@ -369,19 +407,35 @@ public class GoogleServicesProvider {
      *         cualquier otro error
      */
     public static boolean eliminarEventoTrabajo(String idEvento) {
-        if (idEvento == null || idEvento.isBlank()) {
-            return true;
-        }
         try {
-            getCalendarService().events().delete("primary", idEvento).execute();
-            System.out.println("✅ Evento eliminado de Google Calendar.");
+            eliminarEventoTrabajoObligatorio(idEvento);
             return true;
-        } catch (com.google.api.client.http.HttpResponseException e) {
-            return e.getStatusCode() == 404;
         } catch (Exception e) {
             System.out.println("❌ Error al eliminar el evento en Google Calendar:");
             e.printStackTrace();
             return false;
+        }
+    }
+
+    /**
+     * Borra el evento y propaga los fallos que no sean un 404. Lo usa la
+     * sincronizacion, que necesita distinguir un borrado exitoso de un fallo de
+     * red para no perder la referencia al evento.
+     *
+     * @param idEvento id del evento a eliminar
+     * @throws Exception si la API devuelve un error distinto de 404
+     */
+    private static void eliminarEventoTrabajoObligatorio(String idEvento) throws Exception {
+        if (idEvento == null || idEvento.isBlank()) {
+            return;
+        }
+        try {
+            getCalendarService().events().delete("primary", idEvento).execute();
+            System.out.println("✅ Evento eliminado de Google Calendar.");
+        } catch (com.google.api.client.http.HttpResponseException e) {
+            if (e.getStatusCode() != 404) {
+                throw e;
+            }
         }
     }
 
@@ -456,71 +510,354 @@ public class GoogleServicesProvider {
     }
 
     /**
-     * Crea el evento del trabajo si la configuracion lo pide, o lo actualiza si
-     * ya existe. El id devuelto por Google se guarda en Trabajo.id_evento, que
-     * es lo que permite que la proxima vez se actualice en vez de duplicarse.
-     *
-     * La tarea no deja propagar ninguna excepcion a proposito: si algo escapara,
-     * EjecutorGoogle lo reintentaria por ser un fallo de red y podria crear un
-     * segundo evento, que es justo lo que este metodo evita.
-     *
-     * @param trabajo trabajo cuyo evento debe crearse o actualizarse
+     * Resultado de sincronizar el evento de un trabajo con Calendar.
      */
-    public static void crearEventoSiConfigurado(Trabajo trabajo) {
-        EjecutorGoogle.ejecutarSilencioso(() -> {
-            try {
-                ConfiguracionesDAO dao = new ConfiguracionesDAO();
-                List<String[]> configs = dao.obtenerConfiguraciones();
-
-                boolean crearEventosAutomaticamente = false;
-                LocalTime horaDefectoCalendar = LocalTime.of(9, 0);
-
-                for (String[] config : configs) {
-                    String clave = config[1];
-                    String valor = config[2];
-                    if ("automaticamente_eventos".equals(clave)) {
-                        crearEventosAutomaticamente = Boolean.parseBoolean(valor);
-                    } else if ("hora_defecto_calendar".equals(clave)) {
-                        if (valor != null && !valor.isBlank()) {
-                            horaDefectoCalendar = LocalTime.parse(valor);
-                        }
-                    }
-                }
-                if (crearEventosAutomaticamente && trabajo.getFecha_inicio() != null) {
-                    sincronizarEventoTrabajo(trabajo, horaDefectoCalendar);
-                }
-            } catch (Exception e) {
-                System.err.println("[GoogleServicesProvider] " + e);
-                e.printStackTrace();
-            }
-            return true;
-        }, resultado -> {});
+    public enum AccionEvento {
+        /** No habia nada que hacer. */
+        NINGUNA,
+        /** Se creo un evento nuevo. */
+        CREADO,
+        /** Se actualizo el evento existente. */
+        ACTUALIZADO,
+        /** Se elimino el evento porque ya no correspondia. */
+        ELIMINADO
     }
 
     /**
-     * Guarda el id del evento, creandolo primero si el trabajo aun no tiene uno.
-     * Se ejecuta desde el hilo de Google; la escritura en la base usa su propia
-     * conexion, igual que sincronizarTrabajosPendientes con las carpetas de Drive.
-     *
-     * @param trabajo     trabajo a sincronizar
-     * @param horaDefecto hora a usar cuando el trabajo no define una
+     * Resumen de una sincronizacion masiva de eventos.
      */
-    private static void sincronizarEventoTrabajo(Trabajo trabajo, LocalTime horaDefecto) {
-        TrabajoDAO dao = new TrabajoDAO();
-        String id = trabajo.getId_evento();
+    public static final class ResumenEventos {
 
-        if (id != null && !id.isBlank()) {
-            // Si el update devuelve null, el evento ya no estaba en Google y solo
-            // queda recrearlo. El id viejo se sobreescribe con el nuevo.
-            if (actualizarEventoTrabajo(trabajo, horaDefecto, id) != null) {
-                return;
+        private final int creados;
+        private final int actualizados;
+        private final int eliminados;
+        private final int fallidos;
+
+        /**
+         * Crea el resumen con los contadores indicados.
+         *
+         * @param creados      eventos creados
+         * @param actualizados eventos actualizados
+         * @param eliminados   eventos eliminados
+         * @param fallidos     trabajos que no se pudieron sincronizar
+         */
+        public ResumenEventos(int creados, int actualizados, int eliminados, int fallidos) {
+            this.creados = creados;
+            this.actualizados = actualizados;
+            this.eliminados = eliminados;
+            this.fallidos = fallidos;
+        }
+
+        /** @return cantidad de eventos creados */
+        public int getCreados() {
+            return creados;
+        }
+
+        /** @return cantidad de eventos actualizados */
+        public int getActualizados() {
+            return actualizados;
+        }
+
+        /** @return cantidad de eventos eliminados */
+        public int getEliminados() {
+            return eliminados;
+        }
+
+        /** @return cantidad de trabajos que fallaron */
+        public int getFallidos() {
+            return fallidos;
+        }
+
+        /** @return true si se creo, actualizo o elimino al menos un evento */
+        public boolean huboCambios() {
+            return creados + actualizados + eliminados > 0;
+        }
+    }
+
+    /**
+     * Configuracion de Calendar leida de la base. Se lee una sola vez por
+     * sincronizacion para que todos los trabajos usen los mismos valores.
+     */
+    private static final class ConfigCalendar {
+
+        private final boolean automatico;
+        private final LocalTime horaDefecto;
+        private final boolean recordatorio30Aplicado;
+
+        private ConfigCalendar(boolean automatico, LocalTime horaDefecto, boolean recordatorio30Aplicado) {
+            this.automatico = automatico;
+            this.horaDefecto = horaDefecto;
+            this.recordatorio30Aplicado = recordatorio30Aplicado;
+        }
+    }
+
+    /**
+     * Lee la configuracion de Calendar. Si falta la clave principal se lanza un
+     * error a proposito: asumir que esta apagada borraria todos los eventos por
+     * un problema de lectura de la base.
+     *
+     * @return configuracion de Calendar
+     * @throws Exception si no se pudo leer la clave de activacion
+     */
+    private static ConfigCalendar leerConfigCalendar() throws Exception {
+        List<String[]> configs = new ConfiguracionesDAO().obtenerConfiguraciones();
+
+        Boolean automatico = null;
+        LocalTime horaDefecto = LocalTime.of(9, 0);
+        boolean recordatorio30Aplicado = false;
+
+        for (String[] config : configs) {
+            if (config == null || config.length < 3) {
+                continue;
+            }
+            String clave = config[1];
+            String valor = config[2];
+
+            if ("automaticamente_eventos".equals(clave)) {
+                automatico = Boolean.parseBoolean(valor);
+            } else if ("hora_defecto_calendar".equals(clave)) {
+                if (valor != null && !valor.isBlank()) {
+                    try {
+                        horaDefecto = LocalTime.parse(valor);
+                    } catch (Exception e) {
+                        System.err.println("Hora de Calendar invalida, se usa 09:00: " + valor);
+                    }
+                }
+            } else if ("recordatorio_eventos_30".equals(clave)) {
+                recordatorio30Aplicado = Boolean.parseBoolean(valor);
             }
         }
 
-        String idNuevo = crearEventoTrabajo(trabajo, horaDefecto);
-        if (idNuevo != null) {
-            dao.actualizarTrabajoIdEvento(trabajo.getId_trabajo(), idNuevo);
+        if (automatico == null) {
+            throw new IllegalStateException("No se encontro la configuracion automaticamente_eventos.");
         }
+
+        return new ConfigCalendar(automatico, horaDefecto, recordatorio30Aplicado);
+    }
+
+    /**
+     * Sincroniza el evento de un trabajo con Calendar.
+     *
+     * <p>Con la creacion automatica activa y fecha de inicio crea o actualiza.
+     * En caso contrario elimina el evento que exista. La operacion es sincronica
+     * y debe ejecutarse desde {@link EjecutorGoogle}.</p>
+     *
+     * @param trabajo trabajo a sincronizar
+     * @return accion realizada
+     * @throws Exception si falla la llamada a Google
+     */
+    public static AccionEvento sincronizarEvento(Trabajo trabajo) throws Exception {
+        if (trabajo == null) {
+            return AccionEvento.NINGUNA;
+        }
+        return sincronizarEvento(trabajo, leerConfigCalendar());
+    }
+
+    /**
+     * Sincroniza el evento usando una configuracion ya leida.
+     *
+     * @param trabajo trabajo a sincronizar
+     * @param config  configuracion de Calendar
+     * @return accion realizada
+     * @throws Exception si falla la llamada a Google
+     */
+    private static AccionEvento sincronizarEvento(Trabajo trabajo, ConfigCalendar config) throws Exception {
+        String idEvento = trabajo.getId_evento();
+        boolean tieneEvento = idEvento != null && !idEvento.isBlank();
+        boolean debeTenerEvento = config.automatico && trabajo.getFecha_inicio() != null;
+
+        if (!debeTenerEvento) {
+            if (!tieneEvento) {
+                return AccionEvento.NINGUNA;
+            }
+            eliminarEventoTrabajoObligatorio(idEvento);
+            new TrabajoDAO().actualizarTrabajoIdEvento(trabajo.getId_trabajo(), null);
+            return AccionEvento.ELIMINADO;
+        }
+
+        if (tieneEvento) {
+            // Un null solo significa 404: el evento ya no existe y hay que
+            // recrearlo. Los fallos de red se propagan y conservan el id.
+            if (actualizarEventoTrabajo(trabajo, config.horaDefecto, idEvento) != null) {
+                return AccionEvento.ACTUALIZADO;
+            }
+        }
+
+        String idNuevo = crearEventoTrabajo(trabajo, config.horaDefecto);
+        if (idNuevo == null) {
+            return AccionEvento.NINGUNA;
+        }
+        new TrabajoDAO().actualizarTrabajoIdEvento(trabajo.getId_trabajo(), idNuevo);
+        return AccionEvento.CREADO;
+    }
+
+    /**
+     * Sincronizacion que se ejecuta al abrir el programa. Si aun no se aplico
+     * el recordatorio de 30 minutos a los eventos existentes, los actualiza una
+     * vez; en arranques posteriores solo crea o elimina los pendientes.
+     *
+     * @return resumen de la sincronizacion
+     * @throws Exception si no se pudo leer la configuracion
+     */
+    public static ResumenEventos sincronizarEventosAlArrancar() throws Exception {
+        // Sin cuenta vinculada no hay eventos que reparar y no se debe abrir el
+        // flujo de autorizacion al arrancar. La sincronizacion de Drive usa el
+        // mismo criterio.
+        if (!estaConectado()) {
+            return new ResumenEventos(0, 0, 0, 0);
+        }
+
+        ConfigCalendar config = leerConfigCalendar();
+        boolean actualizarExistentes = config.automatico && !config.recordatorio30Aplicado;
+        ResumenEventos resumen = sincronizarEventosTrabajos(actualizarExistentes, config);
+
+        if (actualizarExistentes && resumen.getFallidos() == 0) {
+            new ConfiguracionesDAO().actualizarConfiguracion("recordatorio_eventos_30", "true");
+        }
+        return resumen;
+    }
+
+    /**
+     * Sincronizacion completa solicitada por el usuario. Actualiza todos los
+     * eventos existentes para aplicarles el recordatorio de 30 minutos y crea o
+     * elimina los que correspondan.
+     *
+     * @return resumen de la sincronizacion
+     * @throws Exception si no se pudo leer la configuracion
+     */
+    public static ResumenEventos sincronizarEventosManual() throws Exception {
+        if (!estaConectado()) {
+            return new ResumenEventos(0, 0, 0, 0);
+        }
+
+        ResumenEventos resumen = sincronizarEventosTrabajos(true, leerConfigCalendar());
+
+        if (resumen.getFallidos() == 0) {
+            new ConfiguracionesDAO().actualizarConfiguracion("recordatorio_eventos_30", "true");
+        }
+        return resumen;
+    }
+
+    /**
+     * Recorre los trabajos con fecha de inicio o evento y aplica la
+     * sincronizacion. Los fallos de un trabajo no detienen a los demas.
+     *
+     * @param actualizarExistentes true para actualizar tambien los eventos que
+     *                             ya existen
+     * @param config               configuracion de Calendar
+     * @return resumen con los contadores
+     */
+    private static ResumenEventos sincronizarEventosTrabajos(boolean actualizarExistentes, ConfigCalendar config) {
+        List<Trabajo> trabajos = new TrabajoDAO().obtenerTrabajosParaCalendario();
+        int creados = 0;
+        int actualizados = 0;
+        int eliminados = 0;
+        int fallidos = 0;
+
+        for (Trabajo trabajo : trabajos) {
+            boolean tieneEvento = trabajo.getId_evento() != null && !trabajo.getId_evento().isBlank();
+            boolean debeTenerEvento = config.automatico && trabajo.getFecha_inicio() != null;
+
+            // En la sincronizacion de arranque no se tocan los eventos que ya
+            // existen y siguen siendo validos; solo se reparan los pendientes.
+            if (!actualizarExistentes && debeTenerEvento && tieneEvento) {
+                continue;
+            }
+
+            try {
+                switch (sincronizarEvento(trabajo, config)) {
+                    case CREADO:
+                        creados++;
+                        break;
+                    case ACTUALIZADO:
+                        actualizados++;
+                        break;
+                    case ELIMINADO:
+                        eliminados++;
+                        break;
+                    default:
+                        break;
+                }
+            } catch (Exception e) {
+                fallidos++;
+                System.err.println("[Calendar] No se pudo sincronizar el trabajo "
+                        + trabajo.getId_trabajo() + ": " + e);
+            }
+        }
+
+        return new ResumenEventos(creados, actualizados, eliminados, fallidos);
+    }
+
+    /**
+     * Sincroniza el evento de un trabajo desde una accion del usuario y avisa
+     * si no se pudo completar. Se ejecuta sin reintento para no duplicar
+     * eventos cuando se pierde la respuesta de una creacion.
+     *
+     * @param padre   componente sobre el que se muestran los dialogos
+     * @param trabajo trabajo recien guardado
+     */
+    public static void sincronizarEventoConAviso(java.awt.Component padre, Trabajo trabajo) {
+        if (trabajo == null) {
+            return;
+        }
+
+        boolean tieneEvento = trabajo.getId_evento() != null && !trabajo.getId_evento().isBlank();
+        boolean debeTenerEvento;
+        try {
+            debeTenerEvento = leerConfigCalendar().automatico && trabajo.getFecha_inicio() != null;
+        } catch (Exception e) {
+            // Si no se pudo leer la configuracion no se puede decidir con
+            // certeza; se deja que la sincronizacion muestre el error real.
+            debeTenerEvento = true;
+        }
+
+        // Sin evento que borrar y sin evento que crear no hay nada que hacer:
+        // no se molesta al usuario con un aviso de conexion innecesario.
+        if (!debeTenerEvento && !tieneEvento) {
+            return;
+        }
+
+        EjecutorGoogle.ejecutarSinReintento(() -> sincronizarEvento(trabajo), accion -> {
+            if (accion == AccionEvento.ELIMINADO && padre != null) {
+                javax.swing.JOptionPane.showMessageDialog(padre,
+                        "Se elimino el evento de Google Calendar porque el trabajo ya no tiene fecha de inicio "
+                        + "o la creacion automatica esta desactivada.\n"
+                        + "Los datos del trabajo y su fecha de inicio se conservan en Sistema EN.",
+                        "Google Calendar",
+                        javax.swing.JOptionPane.INFORMATION_MESSAGE);
+            }
+        }, error -> {
+            if (padre == null) {
+                return;
+            }
+            javax.swing.JOptionPane.showMessageDialog(padre,
+                    "El trabajo se guardo, pero no se pudo sincronizar su evento de Google Calendar:\n"
+                    + EjecutorGoogle.mensajeDeError(error)
+                    + "\n\nEl cambio quedo pendiente y se reintentara al abrir el programa "
+                    + "o al usar \"Sincronizar eventos ahora\".",
+                    "Google Calendar",
+                    javax.swing.JOptionPane.WARNING_MESSAGE);
+        });
+    }
+
+    /**
+     * Arma el texto que resume una sincronizacion para mostrarlo al usuario.
+     *
+     * @param resumen resumen de la sincronizacion
+     * @return mensaje listo para un dialogo
+     */
+    public static String mensajeResumen(ResumenEventos resumen) {
+        StringBuilder mensaje = new StringBuilder();
+        mensaje.append("Eventos creados: ").append(resumen.getCreados()).append('\n');
+        mensaje.append("Eventos actualizados: ").append(resumen.getActualizados()).append('\n');
+        mensaje.append("Eventos eliminados: ").append(resumen.getEliminados());
+
+        if (resumen.getFallidos() > 0) {
+            mensaje.append("\n\nFallaron: ").append(resumen.getFallidos()).append('\n');
+            mensaje.append("Revisa la conexion a internet o vuelve a intentarlo con ");
+            mensaje.append("\"Sincronizar eventos ahora\".");
+        }
+        return mensaje.toString();
     }
 
     /**

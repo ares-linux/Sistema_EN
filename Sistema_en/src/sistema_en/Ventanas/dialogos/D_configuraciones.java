@@ -13,6 +13,8 @@ import javax.sound.sampled.Clip;
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
 import sistema_en.Carpetas;
+import sistema_en.EjecutorGoogle;
+import sistema_en.GoogleServicesProvider;
 
 import sistema_en.Objetos.Configuraciones;
 
@@ -28,12 +30,15 @@ public class D_configuraciones extends javax.swing.JDialog {
     String carpeta_obtenida;
     boolean cambio_carpeta_cotizaciones = false;
     String Nombre_carpet_cotizaciones;
+    private boolean automaticamenteEventosInicial;
+    private javax.swing.JButton b_sincronizar_eventos;
     /**
      * Creates new form D_configuraciones
      */
     public D_configuraciones(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        configurarBotonSincronizarEventos();
         
         this.addWindowListener(new java.awt.event.WindowAdapter() {
         @Override
@@ -133,7 +138,8 @@ public class D_configuraciones extends javax.swing.JDialog {
                 break;
         }
     }
-    
+
+    automaticamenteEventosInicial = ch_automaticamente_eventos.isSelected();
     }
     
     String tema_comparado;
@@ -521,6 +527,128 @@ public class D_configuraciones extends javax.swing.JDialog {
     }
     
     boolean error = false;
+
+    /**
+     * Agrega el boton de sincronizacion manual al panel de Calendar. Se crea
+     * por codigo para no depender del editor de formularios.
+     */
+    private void configurarBotonSincronizarEventos() {
+        b_sincronizar_eventos = new javax.swing.JButton("Sincronizar eventos ahora");
+        b_sincronizar_eventos.addActionListener(evt -> sincronizarEventosAhora());
+
+        java.awt.GridBagConstraints constraints = new java.awt.GridBagConstraints();
+        constraints.gridx = 0;
+        constraints.gridy = 12;
+        constraints.gridwidth = 3;
+        constraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        constraints.insets = new java.awt.Insets(10, 10, 10, 10);
+        jPanel4.add(b_sincronizar_eventos, constraints);
+    }
+
+    /**
+     * Sincroniza manualmente los eventos con Google Calendar. Con la creacion
+     * automatica apagada elimina los eventos existentes; con la opcion activa
+     * crea los faltantes y actualiza los existentes.
+     */
+    private void sincronizarEventosAhora() {
+        if ("Guardar preferencias".equals(b_guardar_preferencias.getText())) {
+            JOptionPane.showMessageDialog(this,
+                    "Guarda los cambios antes de sincronizar los eventos.",
+                    "Sincronizar eventos",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        if (!GoogleServicesProvider.estaConectado()) {
+            JOptionPane.showMessageDialog(this,
+                    "No hay una cuenta de Google vinculada.\n"
+                    + "Conéctala en Configuración > Copias de seguridad.",
+                    "Sincronizar eventos",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        boolean automatico = ch_automaticamente_eventos.isSelected();
+        String mensaje = automatico
+                ? "Se crearán o actualizarán los eventos de los trabajos con fecha de inicio, "
+                  + "y se eliminarán los que ya no correspondan.\n¿Deseas continuar?"
+                : "La creación automática está desactivada. Se eliminarán los eventos creados por el programa "
+                  + "y se conservarán las fechas de inicio de los trabajos.\n¿Deseas continuar?";
+        if (JOptionPane.showConfirmDialog(this, mensaje, "Sincronizar eventos",
+                JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        b_sincronizar_eventos.setEnabled(false);
+        setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
+
+        EjecutorGoogle.ejecutarSinReintento(GoogleServicesProvider::sincronizarEventosManual, resumen -> {
+            setCursor(java.awt.Cursor.getDefaultCursor());
+            b_sincronizar_eventos.setEnabled(true);
+            mostrarResumenEventos(this, resumen, true);
+        }, error -> {
+            setCursor(java.awt.Cursor.getDefaultCursor());
+            b_sincronizar_eventos.setEnabled(true);
+            mostrarErrorSincronizacion(this, error);
+        });
+    }
+
+    /**
+     * Sincroniza despues de guardar un cambio de la creacion automatica. La
+     * confirmacion ya se pidio antes de guardar.
+     *
+     * @param padre ventana sobre la que se muestran los dialogos
+     */
+    private void sincronizarEventosTrasGuardar(final java.awt.Component padre) {
+        EjecutorGoogle.ejecutarSinReintento(GoogleServicesProvider::sincronizarEventosManual,
+                resumen -> mostrarResumenEventos(padre, resumen, false),
+                error -> mostrarErrorSincronizacion(padre, error));
+    }
+
+    /**
+     * Muestra el resumen de una sincronizacion. Si no hubo cambios y el aviso
+     * no es obligatorio, no muestra nada.
+     *
+     * @param padre            componente sobre el que se muestra el dialogo
+     * @param resumen          resultado de la sincronizacion
+     * @param mostrarSinCambios true para informar que ya estaba todo al dia
+     */
+    private void mostrarResumenEventos(java.awt.Component padre,
+            GoogleServicesProvider.ResumenEventos resumen, boolean mostrarSinCambios) {
+
+        if (!resumen.huboCambios() && resumen.getFallidos() == 0) {
+            if (mostrarSinCambios) {
+                JOptionPane.showMessageDialog(padre,
+                        "Los eventos ya estaban sincronizados.",
+                        "Sincronizar eventos",
+                        JOptionPane.INFORMATION_MESSAGE);
+            }
+            return;
+        }
+
+        int tipo = resumen.getFallidos() > 0
+                ? JOptionPane.WARNING_MESSAGE
+                : JOptionPane.INFORMATION_MESSAGE;
+        JOptionPane.showMessageDialog(padre,
+                GoogleServicesProvider.mensajeResumen(resumen),
+                "Sincronizar eventos",
+                tipo);
+    }
+
+    /**
+     * Informa al usuario de un fallo al sincronizar los eventos.
+     *
+     * @param padre componente sobre el que se muestra el dialogo
+     * @param error causa del fallo
+     */
+    private void mostrarErrorSincronizacion(java.awt.Component padre, Throwable error) {
+        JOptionPane.showMessageDialog(padre,
+                "No se pudieron sincronizar los eventos de Google Calendar:\n"
+                + EjecutorGoogle.mensajeDeError(error)
+                + "\n\nSe reintentará al abrir el programa o con \"Sincronizar eventos ahora\".",
+                "Sincronizar eventos",
+                JOptionPane.WARNING_MESSAGE);
+    }
     
     public void limpiar_text(){
         c_tema.setSelectedIndex(-1);
@@ -543,6 +671,9 @@ public class D_configuraciones extends javax.swing.JDialog {
         ch_recordatorio_informe.setEnabled(false);
         t_intentos.setEnabled(false);
         t_iva.setEnabled(false);
+        if (b_sincronizar_eventos != null) {
+            b_sincronizar_eventos.setEnabled(true);
+        }
     }
     
     public void desbloquear_text(){
@@ -560,6 +691,9 @@ public class D_configuraciones extends javax.swing.JDialog {
         ch_recordatorio_informe.setEnabled(true);
         t_intentos.setEnabled(true);
         t_iva.setEnabled(true);
+        if (b_sincronizar_eventos != null) {
+            b_sincronizar_eventos.setEnabled(false);
+        }
         
     }
     
@@ -599,6 +733,20 @@ public class D_configuraciones extends javax.swing.JDialog {
             b_carpeta_c.setEnabled(true);
             b_guardar_preferencias.setText("Guardar preferencias");
         } else {
+            boolean apagarEventos = automaticamenteEventosInicial && !ch_automaticamente_eventos.isSelected();
+            if (apagarEventos) {
+                int respuesta = JOptionPane.showConfirmDialog(this,
+                        "Se eliminarán de Google Calendar los eventos creados para los trabajos.\n"
+                        + "Los trabajos y sus fechas de inicio se conservan en Sistema EN.\n\n"
+                        + "¿Deseas desactivar la creación automática de eventos?",
+                        "Desactivar eventos automáticos",
+                        JOptionPane.YES_NO_OPTION,
+                        JOptionPane.WARNING_MESSAGE);
+                if (respuesta != JOptionPane.YES_OPTION) {
+                    return;
+                }
+            }
+
             String tema = (c_tema.getSelectedItem() != null) ? c_tema.getSelectedItem().toString() : "";
             String sonido_error = String.valueOf(ch_error.isSelected());
             String carpeta_ce = t_carpeta_c.getText();
@@ -656,6 +804,8 @@ public class D_configuraciones extends javax.swing.JDialog {
             boolean guardadoCalendar = dao.actualizarConfiguracionesCalendar(automaticamente_eventos, recordatorio_informe, hora_defecto);
         
         if (guardadoExitoso && guardadoCalendar) {
+            boolean cambioEventos = automaticamenteEventosInicial != ch_automaticamente_eventos.isSelected();
+            automaticamenteEventosInicial = ch_automaticamente_eventos.isSelected();
             bloquear_text();
             bloquear_botones();
             b_guardar_preferencias.setText("Editar configuraciones");
@@ -664,7 +814,11 @@ public class D_configuraciones extends javax.swing.JDialog {
                 JOptionPane.showMessageDialog(this, "No se pudo cambiar la ubicación de las cotizaciones. La ruta anterior se conservará.");
             }
             cambio_tema();
+            java.awt.Component padre = (getOwner() != null) ? getOwner() : this;
             dispose();
+            if (cambioEventos) {
+                sincronizarEventosTrasGuardar(padre);
+            }
         } else {
             JOptionPane.showMessageDialog(this, "Error al guardar en la base de datos.", "Error", JOptionPane.ERROR_MESSAGE);
         }

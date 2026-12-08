@@ -175,6 +175,30 @@ public class ConfiguracionesDAO {
         return false;
     }
     
+    /**
+     * Actualiza una unica clave de configuracion.
+     *
+     * @param clave nombre de la configuracion
+     * @param valor nuevo valor
+     * @return true si se actualizo una fila
+     */
+    public boolean actualizarConfiguracion(String clave, String valor) {
+        String sql = "UPDATE Configuraciones SET valor = ? WHERE clave = ?";
+        try (Connection con = Conexion.conectar()) {
+            if (con == null) {
+                return false;
+            }
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setString(1, valor);
+                ps.setString(2, clave);
+                return ps.executeUpdate() > 0;
+            }
+        } catch (SQLException e) {
+            System.err.println("Error al actualizar la configuracion " + clave + ": " + e.getMessage());
+        }
+        return false;
+    }
+
     private boolean actualizacionesExitosas(int[] resultados) {
         if (resultados.length == 0) {
             return false;
