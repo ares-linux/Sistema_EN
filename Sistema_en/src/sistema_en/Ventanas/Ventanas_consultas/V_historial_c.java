@@ -197,6 +197,12 @@ public class V_historial_c extends javax.swing.JFrame {
         gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
         gridBagConstraints.insets = new java.awt.Insets(10, 10, 10, 10);
         jPanel3.add(jLabel3, gridBagConstraints);
+
+        t_nombre.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                t_nombreActionPerformed(evt);
+            }
+        });
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 2;
         gridBagConstraints.gridy = 2;
@@ -510,6 +516,10 @@ public class V_historial_c extends javax.swing.JFrame {
     private void b_cerrar_2ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_cerrar_2ActionPerformed
         this.dispose();
     }//GEN-LAST:event_b_cerrar_2ActionPerformed
+
+    private void t_nombreActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_t_nombreActionPerformed
+        this.b_buscar.doClick();
+    }//GEN-LAST:event_t_nombreActionPerformed
 
     /**
      * @param args the command line arguments

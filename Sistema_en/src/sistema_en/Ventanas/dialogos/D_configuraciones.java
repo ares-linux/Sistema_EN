@@ -74,11 +74,14 @@ public class D_configuraciones extends javax.swing.JDialog {
         switch (clave) {
 
             case "tema":
-                if ("Claro".equals(valor)){
+                if ("Claro".equals(valor)) {
                     c_tema.setSelectedItem("Claro");
-                }
-                else if ("Oscuro".equals(valor)){
+                } else if ("Oscuro".equals(valor)) {
                     c_tema.setSelectedItem("Oscuro");
+                } else if ("Automatico".equals(valor)) {
+                    c_tema.setSelectedItem("Automatico");
+                } else {
+                    c_tema.setSelectedItem("Automatico");
                 }
                 break;
             
@@ -137,6 +140,10 @@ public class D_configuraciones extends javax.swing.JDialog {
                 t_intentos.setText(valor);
                 break;
         }
+    }
+
+    if (c_tema.getSelectedIndex() == -1) {
+        c_tema.setSelectedItem("Automatico");
     }
 
     automaticamenteEventosInicial = ch_automaticamente_eventos.isSelected();
@@ -828,7 +835,8 @@ public class D_configuraciones extends javax.swing.JDialog {
     private void formWindowOpened(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowOpened
         bloquear_text();
         bloquear_botones();
-        tema_inicial = c_tema.getSelectedItem().toString();
+        Object temaSeleccionado = c_tema.getSelectedItem();
+        tema_inicial = (temaSeleccionado != null) ? temaSeleccionado.toString() : "Automatico";
         
     }//GEN-LAST:event_formWindowOpened
     

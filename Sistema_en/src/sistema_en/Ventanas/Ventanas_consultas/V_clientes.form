@@ -46,10 +46,10 @@
       <SubComponents>
         <Container class="javax.swing.JPanel" name="jPanel1">
           <Properties>
-            <Property name="autoscrolls" type="boolean" value="true"/>
             <Property name="cursor" type="java.awt.Cursor" editor="org.netbeans.modules.form.editors2.CursorEditor">
               <Color id="Cursor Por defecto"/>
             </Property>
+            <Property name="autoscrolls" type="boolean" value="true"/>
           </Properties>
 
           <Layout class="org.netbeans.modules.form.compat2.layouts.DesignGridBagLayout"/>
@@ -59,8 +59,8 @@
                 <Property name="model" type="javax.swing.ComboBoxModel" editor="org.netbeans.modules.form.editors2.ComboBoxModelEditor">
                   <StringArray count="5">
                     <StringItem index="0" value="Sin orden"/>
-                    <StringItem index="1" value="Mayor a menor"/>
-                    <StringItem index="2" value="Menor a mayor"/>
+                    <StringItem index="1" value="Mayor a menor n&#xfa;mero de trabajos"/>
+                    <StringItem index="2" value="Menor a mayor n&#xfa;mero de trabajos"/>
                     <StringItem index="3" value="Nombre A-Z"/>
                     <StringItem index="4" value="Nombre Z-A"/>
                   </StringArray>

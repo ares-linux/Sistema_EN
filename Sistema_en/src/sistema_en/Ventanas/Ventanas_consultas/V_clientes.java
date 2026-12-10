@@ -77,11 +77,11 @@ public class V_clientes extends javax.swing.JFrame {
         jScrollPane2.setMaximumSize(new java.awt.Dimension(40, 80));
         jScrollPane2.setMinimumSize(new java.awt.Dimension(38, 75));
 
-        jPanel1.setAutoscrolls(true);
         jPanel1.setCursor(new java.awt.Cursor(java.awt.Cursor.DEFAULT_CURSOR));
+        jPanel1.setAutoscrolls(true);
         jPanel1.setLayout(new java.awt.GridBagLayout());
 
-        c_ordenar.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Sin orden", "Mayor a menor", "Menor a mayor", "Nombre A-Z", "Nombre Z-A" }));
+        c_ordenar.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Sin orden", "Mayor a menor número de trabajos", "Menor a mayor número de trabajos", "Nombre A-Z", "Nombre Z-A" }));
         c_ordenar.setMaximumSize(new java.awt.Dimension(127, 27));
         c_ordenar.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
@@ -519,11 +519,11 @@ public class V_clientes extends javax.swing.JFrame {
                 llenar_tabla();
                 break;
             
-            case "Mayor a menor":
+            case "Mayor a menor número de trabajos":
                 ordenar_mayor_menor();
                 break;
 
-            case "Menor a mayor":
+            case "Menor a mayor número de trabajos":
                 ordenar_menor_mayor();
                 break;
                 
