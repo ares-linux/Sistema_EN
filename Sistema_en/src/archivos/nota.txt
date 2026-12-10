@@ -1,3 +1,10 @@
+Versión 1.2.6
+
+Novedades:
+- En el historial de cotizaciones, ahora se puede presionar Enter en el campo de nombre del cliente para ejecutar la búsqueda.
+- Corrección en Configuraciones: ya no falla al abrir cuando el tema guardado es "Automático" o no hay un tema seleccionado.
+- En la lista de clientes, se aclararon las opciones de ordenamiento por número de trabajos ("Mayor a menor número de trabajos" / "Menor a mayor número de trabajos").
+
 Versión 1.2.5
 
 Novedades:
