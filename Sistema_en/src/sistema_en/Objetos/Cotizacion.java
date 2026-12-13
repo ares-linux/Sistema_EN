@@ -4,7 +4,9 @@
  */
 package sistema_en.Objetos;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import utilidades.UtilidadesMoneda;
 
 /**
  *
@@ -12,9 +14,9 @@ import java.time.LocalDate;
  */
 public class Cotizacion {
     private int id_cotizacion;
-    private float subtotal;
-    private float iva;
-    private float total;
+    private BigDecimal subtotal = UtilidadesMoneda.CERO;
+    private BigDecimal iva = UtilidadesMoneda.CERO;
+    private BigDecimal total = UtilidadesMoneda.CERO;
     private String estado;
     private int id_trabajo;
     private String tipo;
@@ -67,43 +69,43 @@ public class Cotizacion {
     /**
      * @return the iva
      */
-    public float getIva() {
+    public BigDecimal getIva() {
         return iva;
     }
 
     /**
      * @param iva the iva to set
      */
-    public void setIva(float iva) {
-        this.iva = iva;
+    public void setIva(BigDecimal iva) {
+        this.iva = UtilidadesMoneda.normalizarMoneda(iva);
     }
 
     /**
      * @return the subtotal
      */
-    public float getSubtotal() {
+    public BigDecimal getSubtotal() {
         return subtotal;
     }
 
     /**
      * @param subtotal the subtotal to set
      */
-    public void setSubtotal(float subtotal) {
-        this.subtotal = subtotal;
+    public void setSubtotal(BigDecimal subtotal) {
+        this.subtotal = UtilidadesMoneda.normalizarMoneda(subtotal);
     }
 
     /**
      * @return the total
      */
-    public float getTotal() {
+    public BigDecimal getTotal() {
         return total;
     }
 
     /**
      * @param total the total to set
      */
-    public void setTotal(float total) {
-        this.total = total;
+    public void setTotal(BigDecimal total) {
+        this.total = UtilidadesMoneda.normalizarMoneda(total);
     }
 
     /**

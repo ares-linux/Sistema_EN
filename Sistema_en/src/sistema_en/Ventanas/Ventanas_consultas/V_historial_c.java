@@ -13,6 +13,7 @@ import javax.swing.table.DefaultTableModel;
 import raven.toast.Notifications;
 import sistema_en.Objetos.Cotizacion;
 import sistema_en.Ventanas.V_R_Cotizacion_independiente;
+import utilidades.UtilidadesMoneda;
 
 /**
  *
@@ -465,9 +466,9 @@ public class V_historial_c extends javax.swing.JFrame {
             c.getFecha_creacion() != null ? c.getFecha_creacion().toString() : "",
             c.getTipo() != null ? c.getTipo() : "",
             c.getEstado() != null ? c.getEstado() : "",
-            c.getSubtotal(),
-            c.getIva(),
-            c.getTotal(),
+            UtilidadesMoneda.formatearMoneda(c.getSubtotal()),
+            UtilidadesMoneda.formatearMoneda(c.getIva()),
+            UtilidadesMoneda.formatearMoneda(c.getTotal()),
             c.getId_trabajo() != 0 ? c.getId_trabajo() : "-"
         };
     }

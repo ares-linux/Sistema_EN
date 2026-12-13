@@ -6,6 +6,7 @@ package dao;
 
 import sistema_en.Objetos.Pago;
 import sistema_en.Conexion;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.ArrayList;
 import java.time.LocalDate;
@@ -14,6 +15,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.format.DateTimeFormatter;
+import utilidades.UtilidadesMoneda;
 
 /**
  *
@@ -21,9 +23,9 @@ import java.time.format.DateTimeFormatter;
  */
 public class PagoDAO {
     
-    public int sumarPagosPorTrabajo(int id_trabajo){
+    public BigDecimal sumarPagosPorTrabajo(int id_trabajo){
         
-        String sql = "SELECT sum(monto) AS total FROM Pago WHERE id_trabajo = ?";
+        String sql = "SELECT COALESCE(SUM(monto), 0) AS total FROM Pago WHERE id_trabajo = ?";
 
     try (Connection con = Conexion.conectar();
          PreparedStatement ps = con.prepareStatement(sql)) {
@@ -32,7 +34,7 @@ public class PagoDAO {
 
         try (ResultSet rs = ps.executeQuery()) {
             if (rs.next()) {
-                return rs.getInt("total");
+                return UtilidadesMoneda.leerMoneda(rs, "total");
             }
         }
 
@@ -40,7 +42,7 @@ public class PagoDAO {
         e.printStackTrace();
     }
 
-    return 0;
+    return UtilidadesMoneda.CERO;
         
     }
     
@@ -81,7 +83,7 @@ public class PagoDAO {
 
                 p.setId_pago(rs.getInt("id_pago"));
                 p.setId_trabajo(rs.getInt("id_trabajo"));
-                p.setMonto(rs.getFloat("monto"));
+                p.setMonto(UtilidadesMoneda.leerMoneda(rs, "monto"));
                 p.setConcepto(rs.getString("concepto"));
                 String fecha_pago = rs.getString("fecha_pago");                 
 
@@ -101,19 +103,19 @@ public class PagoDAO {
             }
         }
     } catch (SQLException e) {
-        System.out.println("Error SQL: " + e.getMessage());
+        System.err.println("Error SQL: " + e.getMessage());
     }
     // 4. Devolver la lista completa (estará vacía si no encontró ninguna)
     return listaPagos; 
 }
     
-  public boolean insertarPago(float monto, String concepto, String fecha_pago, int id_trabajo) {
+  public boolean insertarPago(BigDecimal monto, String concepto, String fecha_pago, int id_trabajo) {
     String sql = "INSERT INTO Pago (monto, concepto, fecha_pago, id_trabajo) VALUES (?, ?, ?, ?)";
     
     try (Connection con = Conexion.conectar();
          PreparedStatement ps = con.prepareStatement(sql)) {
         
-        ps.setFloat(1, monto);
+        ps.setBigDecimal(1, UtilidadesMoneda.normalizarMoneda(monto));
         ps.setString(2, concepto);
         ps.setString(3, fecha_pago);
         ps.setInt(4, id_trabajo);
@@ -125,13 +127,13 @@ public class PagoDAO {
     }
 }
     
-     public boolean actualizarPago(float monto,String concepto,String fecha_pago , int id_trabajo, int id_pago) {
+     public boolean actualizarPago(BigDecimal monto,String concepto,String fecha_pago , int id_trabajo, int id_pago) {
         String sql = "UPDATE Pago SET monto = ?, concepto = ?, fecha_pago = ?, id_trabajo = ? WHERE id_pago = ?";
         
         try (Connection con = Conexion.conectar();
              PreparedStatement ps = con.prepareStatement(sql)) {
             
-            ps.setFloat(1, monto);
+            ps.setBigDecimal(1, UtilidadesMoneda.normalizarMoneda(monto));
             ps.setString(2, concepto);
             ps.setString(3, fecha_pago);
             ps.setInt(4, id_trabajo);

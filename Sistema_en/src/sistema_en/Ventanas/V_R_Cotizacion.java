@@ -7,15 +7,16 @@ package sistema_en.Ventanas;
 import dao.ClienteDAO;
 import dao.ConfiguracionesDAO;
 import dao.CotizacionDAO;
-import dao.Detalles_cotizacionDAO;
 import dao.TrabajoDAO;
 import java.awt.Desktop;
 import java.awt.event.KeyEvent;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import javax.swing.JOptionPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingWorker;
@@ -26,8 +27,10 @@ import sistema_en.GoogleServicesProvider;
 import sistema_en.Objetos.Cliente;
 import sistema_en.Objetos.Cotizacion;
 import sistema_en.Objetos.Detalles_cotizacion;
+import utilidades.AuxiliarCotizacion;
 import utilidades.ConfiguracionIVA;
 import utilidades.Exportar_PDF;
+import utilidades.UtilidadesMoneda;
 import sistema_en.Objetos.Trabajo;
 
 /**
@@ -39,10 +42,9 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
     
     //Cotizacion cotizacion = new Cotizacion();
     int fila;
-    float total;
-    float iva;
-    float subtotal;
-    float total2;
+    BigDecimal total = UtilidadesMoneda.CERO;
+    BigDecimal iva = UtilidadesMoneda.CERO;
+    BigDecimal subtotal = UtilidadesMoneda.CERO;
     int id_trabajo_c;
     int id_cotizacion_c;
     boolean nuevo;
@@ -110,7 +112,6 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
         jCheckBox1 = new javax.swing.JCheckBox();
         jDesktopPane1 = new javax.swing.JDesktopPane();
         jInternalFrame1 = new javax.swing.JInternalFrame();
-        jButton4 = new javax.swing.JButton();
         T_pestañas = new javax.swing.JTabbedPane();
         jPanel3 = new javax.swing.JPanel();
         jLabel16 = new javax.swing.JLabel();
@@ -207,8 +208,6 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
             .addGap(0, 0, Short.MAX_VALUE)
         );
 
-        jButton4.setText("Cancelar");
-
         setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
         setMinimumSize(new java.awt.Dimension(305, 170));
         addWindowListener(new java.awt.event.WindowAdapter() {
@@ -261,6 +260,11 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
         P_botones_c.add(b_editar_c, gridBagConstraints);
 
         b_buscar_c.setText("Buscar");
+        b_buscar_c.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                b_buscar_cActionPerformed(evt);
+            }
+        });
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 2;
         gridBagConstraints.gridy = 0;
@@ -941,9 +945,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
         }
 
         t_id_cotizacion.setText(String.valueOf(c.getId_cotizacion()));
-        t_subtotal.setText(String.format("%.2f", c.getSubtotal()));
-        t_iva.setText(String.format("%.2f", c.getIva()));
-        t_total.setText(String.format("%.2f", c.getTotal()));
+        AuxiliarCotizacion.mostrarImportes(t_subtotal, t_iva, t_total, c.getSubtotal(), c.getIva(), c.getTotal());
         c_estado.setSelectedItem(c.getEstado());
 
         t_id_trabajo.setText(c.getId_trabajo() != 0 ? String.valueOf(c.getId_trabajo()) : "");
@@ -966,7 +968,9 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
      * importes y detalles ya cargados y en modo lectura.
      */
     private void cargarCotizacionRecienCreada(int id_cotizacion){
-        if (!abrirCotizacionPorId(id_cotizacion)) {
+        if (abrirCotizacionPorId(id_cotizacion)) {
+            b_exportar.setEnabled(true);
+        } else {
             t_id_cotizacion.setText(String.valueOf(id_cotizacion));
         }
     }
@@ -1070,9 +1074,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
             t_fecha_r.setText(c.getFecha_creacion().toString());
         }
         
-        t_subtotal.setText(String.format("%.2f", c.getSubtotal()));
-        t_iva.setText(String.format("%.2f", c.getIva()));
-        t_total.setText(String.format("%.2f", c.getTotal()));
+        AuxiliarCotizacion.mostrarImportes(t_subtotal, t_iva, t_total, c.getSubtotal(), c.getIva(), c.getTotal());
         c_estado.setSelectedItem(c.getEstado());
         obtener_detalles(c.getId_cotizacion());
     }
@@ -1082,41 +1084,18 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
     }
     
     public void calcular_total_m(){
-        float cant, precio_uni, total1;
-        
-        cant = Float.parseFloat(t_cantidad.getText());
-        precio_uni = Float.parseFloat(t_precio_uni.getText());
-        total1 = cant * precio_uni;
-        total = total1;
+        BigDecimal cant = UtilidadesMoneda.parsearDecimal(t_cantidad.getText());
+        BigDecimal precio_uni = UtilidadesMoneda.parsearDecimal(t_precio_uni.getText());
+        total = UtilidadesMoneda.normalizarMoneda(cant.multiply(precio_uni));
     }
     
     public void calcular_total(){
-        float subtotal = 0;
-
-    DefaultTableModel modeloConceptos = (DefaultTableModel) this.Tabla_conceptos.getModel();
-    for (int i = 0; i < modeloConceptos.getRowCount(); i++) {
-        try {
-            subtotal += Float.parseFloat(modeloConceptos.getValueAt(i, 2).toString());
-        } catch (Exception e) { 
-        }
-    }
-
-    DefaultTableModel modeloMateriales = (DefaultTableModel) this.Tabla_materiales.getModel();
-    for (int i = 0; i < modeloMateriales.getRowCount(); i++) {
-        try {
-            subtotal += Float.parseFloat(modeloMateriales.getValueAt(i, 4).toString());
-        } catch (Exception e) {
-        }
-    }
-
-    actualizarEtiquetaIva();
-    float iva = ConfiguracionIVA.calcularIva(subtotal, valor_iva);
-    float totalGeneral = subtotal + iva;
-
-    
-    t_subtotal.setText(String.format("%.2f", subtotal));
-    t_iva.setText(String.format("%.2f", iva));
-    t_total.setText(String.format("%.2f", totalGeneral));
+        actualizarEtiquetaIva();
+        BigDecimal[] totales = AuxiliarCotizacion.calcularTotales(Tabla_conceptos, Tabla_materiales, valor_iva);
+        subtotal = totales[0];
+        iva = totales[1];
+        total = totales[2];
+        AuxiliarCotizacion.mostrarImportes(t_subtotal, t_iva, t_total, subtotal, iva, total);
     }   
     
         
@@ -1140,7 +1119,7 @@ private void agregarConcepto() {
 
     // 2. Validar que el precio sea un número
     try {
-        Float.parseFloat(t_precio.getText().trim()); 
+        UtilidadesMoneda.parsearDecimal(t_precio.getText());
         
         // 3. Si todo está bien, ejecutar la lógica original
         desbloquear_text();
@@ -1171,8 +1150,8 @@ private void agregarMaterial() {
     }
 
     try {
-        Float.parseFloat(t_precio_uni.getText().trim());
-        Float.parseFloat(t_cantidad.getText().trim());
+        UtilidadesMoneda.parsearDecimal(t_precio_uni.getText());
+        UtilidadesMoneda.parsearDecimal(t_cantidad.getText());
 
         desbloquear_text();
         llenar_tabla_m(); // Este ya llama internamente a calcular_total_m()
@@ -1187,23 +1166,26 @@ private void agregarMaterial() {
 }
     
     public void llenar_tabla_c(){
+        BigDecimal precioConcepto = UtilidadesMoneda.normalizarMoneda(UtilidadesMoneda.parsearDecimal(t_precio.getText()));
         String [] info = new String[3];
         info[0] = "";
-        info[1] = t_concepto.getText();
-        info[2] = t_precio.getText();
+        info[1] = t_concepto.getText().trim();
+        info[2] = UtilidadesMoneda.formatearMoneda(precioConcepto);
         DefaultTableModel modelo=(DefaultTableModel) this.Tabla_conceptos.getModel();//crea una variable de tipo modelo de tabla 
         modelo.addRow(info);//agrega una fila al modelo de tabla
         this.Tabla_conceptos.setModel(modelo);
     }
     
     public void llenar_tabla_m(){
+        BigDecimal precioUnitario = UtilidadesMoneda.parsearDecimal(t_precio_uni.getText());
+        BigDecimal cantidad = UtilidadesMoneda.parsearDecimal(t_cantidad.getText());
         calcular_total_m();
         Object [] info = new Object[5];
         info[0] = "";
-        info[1] = t_nombre_m.getText();
-        info[2] = t_precio_uni.getText();
-        info[3] = t_cantidad.getText();
-        info[4] = total;
+        info[1] = t_nombre_m.getText().trim();
+        info[2] = UtilidadesMoneda.formatearPrecioUnitario(precioUnitario);
+        info[3] = UtilidadesMoneda.formatearCantidad(cantidad);
+        info[4] = UtilidadesMoneda.formatearMoneda(total);
         DefaultTableModel modelo=(DefaultTableModel) this.Tabla_materiales.getModel();//crea una variable de tipo modelo de tabla 
         modelo.addRow(info);//agrega una fila al modelo de tabla
         this.Tabla_materiales.setModel(modelo);
@@ -1248,10 +1230,11 @@ private void agregarMaterial() {
             return;
         }
         try {
-            Float.parseFloat(t_precio.getText().trim());
+            BigDecimal precioConcepto = UtilidadesMoneda.normalizarMoneda(
+                    UtilidadesMoneda.parsearDecimal(t_precio.getText()));
             DefaultTableModel modelo = (DefaultTableModel) Tabla_conceptos.getModel();
             modelo.setValueAt(t_concepto.getText().trim(), filaEdicionConcepto, 1);
-            modelo.setValueAt(t_precio.getText().trim(), filaEdicionConcepto, 2);
+            modelo.setValueAt(UtilidadesMoneda.formatearMoneda(precioConcepto), filaEdicionConcepto, 2);
             cancelarEdicionConcepto();
             calcular_total();
             t_concepto.requestFocus();
@@ -1299,14 +1282,14 @@ private void agregarMaterial() {
             return;
         }
         try {
-            float precioUnitario = Float.parseFloat(t_precio_uni.getText().trim());
-            float cantidad = Float.parseFloat(t_cantidad.getText().trim());
-            float precioTotal = precioUnitario * cantidad;
+            BigDecimal precioUnitario = UtilidadesMoneda.parsearDecimal(t_precio_uni.getText());
+            BigDecimal cantidad = UtilidadesMoneda.parsearDecimal(t_cantidad.getText());
+            BigDecimal precioTotal = UtilidadesMoneda.normalizarMoneda(precioUnitario.multiply(cantidad));
             DefaultTableModel modelo = (DefaultTableModel) Tabla_materiales.getModel();
             modelo.setValueAt(t_nombre_m.getText().trim(), filaEdicionMaterial, 1);
-            modelo.setValueAt(t_precio_uni.getText().trim(), filaEdicionMaterial, 2);
-            modelo.setValueAt(t_cantidad.getText().trim(), filaEdicionMaterial, 3);
-            modelo.setValueAt(precioTotal, filaEdicionMaterial, 4);
+            modelo.setValueAt(UtilidadesMoneda.formatearPrecioUnitario(precioUnitario), filaEdicionMaterial, 2);
+            modelo.setValueAt(UtilidadesMoneda.formatearCantidad(cantidad), filaEdicionMaterial, 3);
+            modelo.setValueAt(UtilidadesMoneda.formatearMoneda(precioTotal), filaEdicionMaterial, 4);
             cancelarEdicionMaterial();
             calcular_total();
             t_nombre_m.requestFocus();
@@ -1607,6 +1590,13 @@ private void agregarMaterial() {
     }//GEN-LAST:event_b_cerrarActionPerformed
 
     private void b_guardarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_guardarActionPerformed
+        if (editandoConcepto || editandoMaterial) {
+            JOptionPane.showMessageDialog(this,
+                    "Termina de confirmar la edición del concepto o material antes de guardar la cotización.",
+                    "Edición en curso", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
         if (nuevo == true){
             try {
                 // 1. Validar que existan importes válidos
@@ -1615,9 +1605,9 @@ private void agregarMaterial() {
                     return;
                 }
 
-                float subtotal = Float.parseFloat(t_subtotal.getText().replace(",", "."));
-                float iva = Float.parseFloat(t_iva.getText().replace(",", "."));
-                float total = Float.parseFloat(t_total.getText().replace(",", "."));
+                BigDecimal subtotal = UtilidadesMoneda.parsearImporteFormulario(t_subtotal.getText());
+                BigDecimal iva = UtilidadesMoneda.parsearImporteFormulario(t_iva.getText());
+                BigDecimal total = UtilidadesMoneda.parsearImporteFormulario(t_total.getText());
 
                 String estado = (c_estado.getSelectedItem() != null) ? c_estado.getSelectedItem().toString() : "Borrador";
                 // Esta ventana solo crea cotizaciones de trabajo: el tipo siempre es
@@ -1642,29 +1632,8 @@ private void agregarMaterial() {
                 cot.setTelefono_cliente("");
 
                 // 3. Recopilar todos los detalles (Conceptos + Materiales)
-                List<Detalles_cotizacion> listaDetalles = new ArrayList<>();
-
-                // Extraer de Tabla_conceptos
-                for (int i = 0; i < Tabla_conceptos.getRowCount(); i++) {
-                    Detalles_cotizacion det = new Detalles_cotizacion();
-                    det.setConcepto(Tabla_conceptos.getValueAt(i, 1).toString());
-                    det.setPrecio(Float.parseFloat(Tabla_conceptos.getValueAt(i, 2).toString()));
-                    det.setN_material("");
-                    det.setCantidad(0);
-                    det.setPrecio_uni(0);
-                    listaDetalles.add(det);
-                }
-
-                // Extraer de Tabla_materiales
-                for (int i = 0; i < Tabla_materiales.getRowCount(); i++) {
-                    Detalles_cotizacion det = new Detalles_cotizacion();
-                    det.setConcepto("");
-                    det.setN_material(Tabla_materiales.getValueAt(i, 1).toString());
-                    det.setPrecio_uni(Float.parseFloat(Tabla_materiales.getValueAt(i, 2).toString()));
-                    det.setCantidad(Float.parseFloat(Tabla_materiales.getValueAt(i, 3).toString()));
-                    det.setPrecio(Float.parseFloat(Tabla_materiales.getValueAt(i, 4).toString()));
-                    listaDetalles.add(det);
-                }
+                List<Detalles_cotizacion> listaDetalles = AuxiliarCotizacion.recopilarDetalles(
+                        Tabla_conceptos, Tabla_materiales, false);
 
                 // 4. Ejecutar la transacción completa
                 CotizacionDAO dao = new CotizacionDAO();
@@ -1674,7 +1643,7 @@ private void agregarMaterial() {
                 if (exito) {
                     Tabla_cotizaciones.setEnabled(true);
                     limpiar_text();
-                    detallesPendientesEliminar.clear();
+                    reiniciarEdicionDetalles();
                     llenar_tabla(id_trabajo_c);
                     b_nuevo_c.setText("Nuevo");
                     desbloquear_botones();
@@ -1718,9 +1687,9 @@ private void agregarMaterial() {
                 }
 
                 int id_cotizacion = Integer.parseInt(t_id_cotizacion.getText().trim());
-                float subtotal = Float.parseFloat(t_subtotal.getText().replace(",", ".").trim());
-                float iva = Float.parseFloat(t_iva.getText().replace(",", ".").trim());
-                float total = Float.parseFloat(t_total.getText().replace(",", ".").trim());
+                BigDecimal subtotal = UtilidadesMoneda.parsearImporteFormulario(t_subtotal.getText());
+                BigDecimal iva = UtilidadesMoneda.parsearImporteFormulario(t_iva.getText());
+                BigDecimal total = UtilidadesMoneda.parsearImporteFormulario(t_total.getText());
 
                 String estado = (c_estado.getSelectedItem() != null) ? c_estado.getSelectedItem().toString() : "Borrador";
                 String tipo = "Normal";
@@ -1730,37 +1699,8 @@ private void agregarMaterial() {
                 CotizacionDAO DAO = new CotizacionDAO();
 
                 // 2. Recopilar los detalles (Conceptos + Materiales) manteniendo su id si existen
-                List<Detalles_cotizacion> listaDetalles = new ArrayList<>();
-
-                for (int i = 0; i < Tabla_conceptos.getRowCount(); i++) {
-                    Detalles_cotizacion det = new Detalles_cotizacion();
-                    Object valId = Tabla_conceptos.getValueAt(i, 0);
-                    String idStr = (valId != null) ? valId.toString().trim() : "";
-                    if (!idStr.isEmpty()) {
-                        det.setId_detalle(Integer.parseInt(idStr));
-                    }
-                    det.setConcepto(Tabla_conceptos.getValueAt(i, 1).toString());
-                    det.setPrecio(Float.parseFloat(Tabla_conceptos.getValueAt(i, 2).toString()));
-                    det.setN_material("");
-                    det.setCantidad(0);
-                    det.setPrecio_uni(0);
-                    listaDetalles.add(det);
-                }
-
-                for (int i = 0; i < Tabla_materiales.getRowCount(); i++) {
-                    Detalles_cotizacion det = new Detalles_cotizacion();
-                    Object valId = Tabla_materiales.getValueAt(i, 0);
-                    String idStr = (valId != null) ? valId.toString().trim() : "";
-                    if (!idStr.isEmpty()) {
-                        det.setId_detalle(Integer.parseInt(idStr));
-                    }
-                    det.setConcepto("");
-                    det.setN_material(Tabla_materiales.getValueAt(i, 1).toString());
-                    det.setPrecio_uni(Float.parseFloat(Tabla_materiales.getValueAt(i, 2).toString()));
-                    det.setCantidad(Float.parseFloat(Tabla_materiales.getValueAt(i, 3).toString()));
-                    det.setPrecio(Float.parseFloat(Tabla_materiales.getValueAt(i, 4).toString()));
-                    listaDetalles.add(det);
-                }
+                List<Detalles_cotizacion> listaDetalles = AuxiliarCotizacion.recopilarDetalles(
+                        Tabla_conceptos, Tabla_materiales, true);
 
                 // 3. Actualizar cabecera + detalles en una sola transacción
                 boolean cotizacionActualizado = DAO.actualizarCotizacionConDetalles(
@@ -1783,17 +1723,17 @@ private void agregarMaterial() {
                     bloquear_text();
                     b_editar_c.setText("Editar");
                     llenar_tabla(id_trabajo_c);
-                    cargarCotizacionRecienCreada(id_cotizacion);
                     b_editar_c.setEnabled(true);
                     b_guardar.setEnabled(false);
                     bloquear_tablas();
                     limpiar_tablas();
                     reiniciarEdicionDetalles();
+                    cargarCotizacionRecienCreada(id_cotizacion);
                     editar = false;
                     T_pestañas.setSelectedIndex(0);
                 } else {
                     if ("Aprobada".equals(c_estado.getSelectedItem())){
-                        int idAprobada = DAO.obtenerIdCotizacionAprobada(id_trabajo_c);
+                        int idAprobada = DAO.obtenerIdCotizacionAprobada(id_trabajo_c, id_cotizacion);
                         String detalle = idAprobada != -1
                                 ? "La cotización #" + idAprobada + " ya está aprobada para este trabajo."
                                 : "No pueden existir más de una cotización aprobada para un mismo trabajo.";
@@ -1813,17 +1753,17 @@ private void agregarMaterial() {
 
     private void b_cancelarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_cancelarActionPerformed
         // Descarta lo que haya en curso y vuelve a la lista de cotizaciones del
-        // trabajo: el estado de partida de esta ventana, inverso de b_nuevo_c.
+        // trabajo: el estado de partida de esta ventana, inverso de b_nuevo_c / b_editar_c.
         nuevo = false;
         editar = false;
         reiniciarEdicionDetalles();
         b_nuevo_c.setText("Nuevo");
         b_nuevo_c.setEnabled(true);
-        b_guardar.setEnabled(false);
-        b_cancelar.setEnabled(false);
+        b_editar_c.setText("Editar");
+        desbloquear_botones();
+        bloquear_botones_sistema();
         limpiar_text();
-        ((DefaultTableModel) Tabla_conceptos.getModel()).setRowCount(0);
-        ((DefaultTableModel) Tabla_materiales.getModel()).setRowCount(0);
+        limpiar_tablas();
         bloquear_text();
         bloquear_tablas();
         llenar_tabla(id_trabajo_c);
@@ -2213,11 +2153,28 @@ private void agregarMaterial() {
         }
     }//GEN-LAST:event_b_eliminar_cActionPerformed
 
+    private void b_buscar_cActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_buscar_cActionPerformed
+        String entrada = JOptionPane.showInputDialog(this,
+                "Buscar por ID, estado o fecha (deja vacío para mostrar todas):",
+                "Buscar cotización", JOptionPane.QUESTION_MESSAGE);
+        if (entrada == null) {
+            return;
+        }
+        llenar_tabla(id_trabajo_c, entrada.trim());
+    }//GEN-LAST:event_b_buscar_cActionPerformed
+
     private void b_editar_cActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_editar_cActionPerformed
         if ("Editar".equals(b_editar_c.getText())) {
             fila = Tabla_cotizaciones.getSelectedRow();
-            if (Tabla_cotizaciones.getSelectedRow() == -1 && t_id_cotizacion.getText().trim().isEmpty()) {
+            if (fila == -1 && t_id_cotizacion.getText().trim().isEmpty()) {
                 javax.swing.JOptionPane.showMessageDialog(this, "Selecciona una cotizacion de la tabla para editar.");
+                return;
+            }
+            if (fila != -1) {
+                cargar_datos_tabla(fila);
+            }
+            if (t_id_cotizacion.getText().trim().isEmpty()) {
+                javax.swing.JOptionPane.showMessageDialog(this, "No se pudo cargar la cotización seleccionada.", "Aviso", JOptionPane.WARNING_MESSAGE);
                 return;
             }
             setFormulariosVisibles(true);
@@ -2230,6 +2187,7 @@ private void agregarMaterial() {
             b_eliminar_c.setEnabled(false);
             b_buscar_c.setEnabled(false);
             b_cancelar.setEnabled(true);
+            b_exportar.setEnabled(true);
             desbloquear_tabla();
             T_pestañas.setSelectedIndex(1);
             b_guardar.setEnabled(true);
@@ -2332,25 +2290,49 @@ private void agregarMaterial() {
     }
     
     public void llenar_tabla(int id_trabajo_i){
+        llenar_tabla(id_trabajo_i, "");
+    }
+
+    private void llenar_tabla(int id_trabajo_i, String filtro){
         DefaultTableModel modelo = (DefaultTableModel) this.Tabla_cotizaciones.getModel();
         modelo.setRowCount(0);
 
         CotizacionDAO dao = new CotizacionDAO();
         List<Cotizacion> listaCotizaciones = dao.obtenerCotizaciones(id_trabajo_i);
-        
+        String criterio = filtro != null ? filtro.trim().toLowerCase(Locale.ROOT) : "";
+
         for (Cotizacion c : listaCotizaciones) {
+            if (!criterio.isEmpty() && !coincideCotizacion(c, criterio)) {
+                continue;
+            }
             Object[] fila = new Object[7]; 
             fila[0] = c.getId_cotizacion();
             fila[1] = c.getTipo();
             fila[2] = c.getFecha_creacion();
-            fila[3] = c.getSubtotal();
-            fila[4] = c.getIva();
-            fila[5] = c.getTotal();
+            fila[3] = UtilidadesMoneda.formatearMoneda(c.getSubtotal());
+            fila[4] = UtilidadesMoneda.formatearMoneda(c.getIva());
+            fila[5] = UtilidadesMoneda.formatearMoneda(c.getTotal());
             fila[6] = c.getEstado();
             
             modelo.addRow(fila);
         }
         this.Tabla_cotizaciones.setModel(modelo);
+
+        if (!criterio.isEmpty() && !listaCotizaciones.isEmpty() && modelo.getRowCount() == 0) {
+            JOptionPane.showMessageDialog(this,
+                    "No se encontraron cotizaciones que coincidan con \"" + filtro + "\".",
+                    "Sin coincidencias", JOptionPane.INFORMATION_MESSAGE);
+            llenar_tabla(id_trabajo_i, "");
+        }
+    }
+
+    private static boolean coincideCotizacion(Cotizacion c, String criterio) {
+        String id = String.valueOf(c.getId_cotizacion());
+        String tipo = valorSeguro(c.getTipo()).toLowerCase(Locale.ROOT);
+        String fecha = c.getFecha_creacion() != null ? c.getFecha_creacion().toString().toLowerCase(Locale.ROOT) : "";
+        String estado = valorSeguro(c.getEstado()).toLowerCase(Locale.ROOT);
+        return id.contains(criterio) || tipo.contains(criterio)
+                || fecha.contains(criterio) || estado.contains(criterio);
     }
     
     public void fecha(){
@@ -2359,36 +2341,7 @@ private void agregarMaterial() {
     }
     
     public void obtener_detalles(int id_cotizacion){
-        DefaultTableModel modeloConceptos = (DefaultTableModel) this.Tabla_conceptos.getModel();
-        modeloConceptos.setRowCount(0);
-
-        DefaultTableModel modeloMateriales = (DefaultTableModel) this.Tabla_materiales.getModel();
-        modeloMateriales.setRowCount(0);
-        
-        Detalles_cotizacionDAO dao = new Detalles_cotizacionDAO();
-        List<Detalles_cotizacion> Detalles_cotizacion = dao.obtenerDetalles_cotizacion(id_cotizacion);
-        
-        for (Detalles_cotizacion d : Detalles_cotizacion) {
-            if (d.getConcepto() != null && !d.getConcepto().trim().isEmpty()) {
-                Object[] fila = new Object[3]; 
-                fila[0] = d.getId_detalle();
-                fila[1] = d.getConcepto();
-                fila[2] = d.getPrecio();
-                modeloConceptos.addRow(fila);
-            }
-        }
-        
-        for (Detalles_cotizacion d : Detalles_cotizacion) {
-            if (d.getN_material() != null && !d.getN_material().trim().isEmpty()) {
-                Object[] fila = new Object[5]; 
-                fila[0] = d.getId_detalle();
-                fila[1] = d.getN_material();
-                fila[2] = d.getPrecio_uni();
-                fila[3] = d.getCantidad();
-                fila[4] = d.getPrecio();
-                modeloMateriales.addRow(fila);
-            }
-        }
+        AuxiliarCotizacion.cargarTablasDetalles(Tabla_conceptos, Tabla_materiales, id_cotizacion);
     }
     
     public void cargar_datos_tabla(int indice){
@@ -2469,7 +2422,6 @@ private void agregarMaterial() {
     private javax.swing.JButton b_guardar;
     private javax.swing.JButton b_nuevo_c;
     private javax.swing.JComboBox<String> c_estado;
-    private javax.swing.JButton jButton4;
     private javax.swing.JCheckBox jCheckBox1;
     private javax.swing.JDesktopPane jDesktopPane1;
     private javax.swing.JInternalFrame jInternalFrame1;

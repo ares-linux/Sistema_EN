@@ -1,5 +1,8 @@
 package utilidades;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 /**
  * Utilidades compartidas para el IVA configurable.
  *
@@ -48,13 +51,18 @@ public final class ConfiguracionIVA {
     }
 
     /**
-     * Calcula el importe del IVA para un subtotal.
+     * Calcula el importe del IVA para un subtotal redondeado a 2 decimales.
      *
      * @param subtotal importe antes de impuestos
      * @param porcentaje porcentaje configurado
-     * @return importe del IVA
+     * @return importe del IVA con escala de moneda
      */
-    public static float calcularIva(float subtotal, int porcentaje) {
-        return subtotal * porcentaje / 100f;
+    public static BigDecimal calcularIva(BigDecimal subtotal, int porcentaje) {
+        if (subtotal == null) {
+            return UtilidadesMoneda.CERO;
+        }
+        return subtotal
+                .multiply(BigDecimal.valueOf(porcentaje))
+                .divide(BigDecimal.valueOf(100), UtilidadesMoneda.ESCALA_MONEDA, RoundingMode.HALF_UP);
     }
 }

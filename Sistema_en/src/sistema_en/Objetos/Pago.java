@@ -4,7 +4,9 @@
  */
 package sistema_en.Objetos;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import utilidades.UtilidadesMoneda;
 
 /**
  *
@@ -13,7 +15,7 @@ import java.time.LocalDate;
 public class Pago {
     private int id_pago;
     private int id_trabajo;
-    private float monto;
+    private BigDecimal monto = UtilidadesMoneda.CERO;
     private String concepto;
     private LocalDate fecha_pago;
     
@@ -52,15 +54,15 @@ public class Pago {
     /**
      * @return the monto
      */
-    public float getMonto() {
+    public BigDecimal getMonto() {
         return monto;
     }
 
     /**
      * @param monto the monto to set
      */
-    public void setMonto(float monto) {
-        this.monto = monto;
+    public void setMonto(BigDecimal monto) {
+        this.monto = UtilidadesMoneda.normalizarMoneda(monto);
     }
 
     /**

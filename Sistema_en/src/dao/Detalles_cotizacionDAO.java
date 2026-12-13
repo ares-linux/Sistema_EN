@@ -4,6 +4,7 @@
  */
 package dao;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import sistema_en.Conexion;
 import sistema_en.Objetos.Detalles_cotizacion;
+import utilidades.UtilidadesMoneda;
 
 /**
  *
@@ -40,9 +42,9 @@ public class Detalles_cotizacionDAO {
                     d.setId_cotizacion(rs.getInt("id_cotizacion"));
                     d.setConcepto(rs.getString("concepto"));
                     d.setN_material(rs.getString("n_material"));
-                    d.setCantidad(rs.getFloat("cantidad"));
-                    d.setPrecio_uni(rs.getFloat("precio_uni"));
-                    d.setPrecio(rs.getFloat("precio"));
+                    d.setCantidad(UtilidadesMoneda.leerDecimal(rs, "cantidad"));
+                    d.setPrecio_uni(UtilidadesMoneda.leerDecimal(rs, "precio_uni"));
+                    d.setPrecio(UtilidadesMoneda.leerMoneda(rs, "precio"));
 
                     listaDetalles_cotizacions.add(d);
                 }
@@ -55,7 +57,7 @@ public class Detalles_cotizacionDAO {
     return listaDetalles_cotizacions; 
 }
     
-    public boolean insertarDetalles_cotizacion(String concepto,String n_material, float cantidad, float precio_uni,float precio, int id_cotizacion) {
+    public boolean insertarDetalles_cotizacion(String concepto, String n_material, BigDecimal cantidad, BigDecimal precio_uni, BigDecimal precio, int id_cotizacion) {
     String sql = "INSERT INTO Detalles_cotizacion (concepto,n_material,cantidad,precio_uni,precio,id_cotizacion) VALUES (?,?,?,?,?,?)";
     
     try (Connection con = Conexion.conectar()) {
@@ -67,9 +69,9 @@ public class Detalles_cotizacionDAO {
 
             ps.setString(1, concepto);
             ps.setString(2, n_material);
-            ps.setFloat(3, cantidad);
-            ps.setFloat(4, precio_uni);
-            ps.setFloat(5, precio);
+            ps.setBigDecimal(3, cantidad != null ? cantidad : BigDecimal.ZERO);
+            ps.setBigDecimal(4, precio_uni != null ? precio_uni : UtilidadesMoneda.CERO);
+            ps.setBigDecimal(5, UtilidadesMoneda.normalizarMoneda(precio));
             ps.setInt(6, id_cotizacion);
 
             return ps.executeUpdate() > 0;
@@ -80,7 +82,7 @@ public class Detalles_cotizacionDAO {
     }
 }
     
-    public boolean actualizarDetalles_cotizacion(String concepto,String n_material, float cantidad, float precio_uni,float precio, int id_cotizacion, int id_detalle) {
+    public boolean actualizarDetalles_cotizacion(String concepto, String n_material, BigDecimal cantidad, BigDecimal precio_uni, BigDecimal precio, int id_cotizacion, int id_detalle) {
         String sql = "UPDATE Detalles_cotizacion SET concepto = ?, n_material = ?, cantidad = ?, precio_uni = ?, precio = ?, id_cotizacion = ? WHERE id_detalle = ?;";
         
         try (Connection con = Conexion.conectar()) {
@@ -92,9 +94,9 @@ public class Detalles_cotizacionDAO {
 
                 ps.setString(1, concepto);
                 ps.setString(2, n_material);
-                ps.setFloat(3, cantidad);
-                ps.setFloat(4, precio_uni);
-                ps.setFloat(5, precio);
+                ps.setBigDecimal(3, cantidad != null ? cantidad : BigDecimal.ZERO);
+                ps.setBigDecimal(4, precio_uni != null ? precio_uni : UtilidadesMoneda.CERO);
+                ps.setBigDecimal(5, UtilidadesMoneda.normalizarMoneda(precio));
                 ps.setInt(6, id_cotizacion);
                 ps.setInt(7, id_detalle);
 

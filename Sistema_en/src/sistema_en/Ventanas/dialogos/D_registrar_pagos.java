@@ -8,6 +8,7 @@ import dao.CotizacionDAO;
 import dao.PagoDAO;
 import dao.TrabajoDAO;
 import java.awt.Color;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import javax.swing.JOptionPane;
@@ -17,6 +18,7 @@ import javax.swing.table.DefaultTableModel;
 import raven.toast.Notifications;
 import sistema_en.Objetos.Pago;
 import sistema_en.Objetos.Trabajo;
+import utilidades.UtilidadesMoneda;
 
 /**
  *
@@ -365,19 +367,19 @@ public class D_registrar_pagos extends javax.swing.JDialog {
         t_presupuestado.setText(formatearMoneda(parsearMonto(total)));
     }
 
-    private float parsearMonto(String monto) {
+    private BigDecimal parsearMonto(String monto) {
         if (monto == null || monto.trim().isEmpty()) {
-            return 0f;
+            return UtilidadesMoneda.CERO;
         }
         try {
-            return Float.parseFloat(monto.trim());
+            return UtilidadesMoneda.normalizarMoneda(UtilidadesMoneda.parsearDecimal(monto));
         } catch (NumberFormatException e) {
-            return 0f;
+            return UtilidadesMoneda.CERO;
         }
     }
 
-    private String formatearMoneda(float valor) {
-        return String.format("$%,.2f", valor);
+    private String formatearMoneda(BigDecimal valor) {
+        return String.format("$%,.2f", UtilidadesMoneda.normalizarMoneda(valor));
     }
     
     public void restablecer_color() {
@@ -427,7 +429,7 @@ public class D_registrar_pagos extends javax.swing.JDialog {
     }
 
     public void llenar_text() {
-        this.t_monto.setText(String.valueOf(pago.getMonto()));
+        this.t_monto.setText(UtilidadesMoneda.formatearMoneda(pago.getMonto()));
         this.t_concepto.setText(pago.getConcepto());
 
         if (pago.getFecha_pago() != null) {
@@ -482,7 +484,7 @@ public class D_registrar_pagos extends javax.swing.JDialog {
         for (Pago p : listaPagos) {
             Object[] fila = new Object[4]; 
             fila[0] = p.getId_pago();
-            fila[1] = p.getMonto();
+            fila[1] = UtilidadesMoneda.formatearMoneda(p.getMonto());
             fila[2] = p.getConcepto();
             fila[3] = p.getFecha_pago();
             modelo.addRow(fila);
@@ -490,13 +492,13 @@ public class D_registrar_pagos extends javax.swing.JDialog {
         
         this.Tabla_pagos.setModel(modelo);
         
-        float total_abonado = dao.sumarPagosPorTrabajo(id_trabajo);
+        BigDecimal total_abonado = dao.sumarPagosPorTrabajo(id_trabajo);
         t_abonado.setText(formatearMoneda(total_abonado));
         
-        float total_presupuestado = parsearMonto(total);
-        float diferencia = total_presupuestado - total_abonado;
-        if (diferencia < 0) {
-            diferencia = 0;
+        BigDecimal total_presupuestado = parsearMonto(total);
+        BigDecimal diferencia = total_presupuestado.subtract(total_abonado);
+        if (diferencia.compareTo(BigDecimal.ZERO) < 0) {
+            diferencia = UtilidadesMoneda.CERO;
         }
         
         t_saldo_pendiente.setText(formatearMoneda(diferencia));
@@ -505,7 +507,8 @@ public class D_registrar_pagos extends javax.swing.JDialog {
 
     public void editar_tabla() {
         DefaultTableModel modelo = (DefaultTableModel) this.Tabla_pagos.getModel();
-        modelo.setValueAt(this.t_monto.getText(), fila, 1);
+        modelo.setValueAt(UtilidadesMoneda.formatearMoneda(UtilidadesMoneda.parsearDecimal(
+                this.t_monto.getText().replace(" ", ""))), fila, 1);
         modelo.setValueAt(this.t_concepto.getText(), fila, 2);
         modelo.setValueAt(this.d_fecha_pago.getDateStringOrSuppliedString(""), fila, 3);
     }
@@ -563,19 +566,17 @@ public class D_registrar_pagos extends javax.swing.JDialog {
         return;
     }
     
-    float monto = 0;
-    String texto;
-    String texto1;
+    BigDecimal monto;
     
     try {
-        texto = t_monto.getText().trim();
-        texto1 = texto.replace(" ", "");
-        monto = Float.valueOf(texto1);
+        monto = UtilidadesMoneda.normalizarMoneda(UtilidadesMoneda.parsearDecimal(
+                t_monto.getText().replace(" ", "")));
     } catch (NumberFormatException e) {
             String mensaje;
             mensaje = "El monto del pago contiene texto";
             Notifications.getInstance().show( Notifications.Type.ERROR, Notifications.Location.TOP_LEFT, mensaje);
-
+            l_monto.setForeground(Color.red);
+            return;
     }
     
      

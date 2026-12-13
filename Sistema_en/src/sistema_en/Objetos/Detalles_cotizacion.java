@@ -4,6 +4,9 @@
  */
 package sistema_en.Objetos;
 
+import java.math.BigDecimal;
+import utilidades.UtilidadesMoneda;
+
 /**
  *
  * @author ares
@@ -13,9 +16,9 @@ public class Detalles_cotizacion {
     private int id_cotizacion;
     private String concepto;
     private String n_material;
-    private float cantidad;
-    private float precio_uni;
-    private float precio;
+    private BigDecimal cantidad = BigDecimal.ZERO;
+    private BigDecimal precio_uni = UtilidadesMoneda.CERO;
+    private BigDecimal precio = UtilidadesMoneda.CERO;
     
     public Detalles_cotizacion(){
         
@@ -67,29 +70,29 @@ public class Detalles_cotizacion {
     /**
      * @return the precio_uni
      */
-    public float getPrecio_uni() {
+    public BigDecimal getPrecio_uni() {
         return precio_uni;
     }
 
     /**
      * @param precio_uni the precio_uni to set
      */
-    public void setPrecio_uni(float precio_uni) {
-        this.precio_uni = precio_uni;
+    public void setPrecio_uni(BigDecimal precio_uni) {
+        this.precio_uni = precio_uni != null ? precio_uni : UtilidadesMoneda.CERO;
     }
 
     /**
      * @return the precio
      */
-    public float getPrecio() {
+    public BigDecimal getPrecio() {
         return precio;
     }
 
     /**
      * @param precio the precio to set
      */
-    public void setPrecio(float precio) {
-        this.precio = precio;
+    public void setPrecio(BigDecimal precio) {
+        this.precio = UtilidadesMoneda.normalizarMoneda(precio);
     }
 
     /**
@@ -109,15 +112,15 @@ public class Detalles_cotizacion {
     /**
      * @return the cantidad
      */
-    public float getCantidad() {
+    public BigDecimal getCantidad() {
         return cantidad;
     }
 
     /**
      * @param cantidad the cantidad to set
      */
-    public void setCantidad(float cantidad) {
-        this.cantidad = cantidad;
+    public void setCantidad(BigDecimal cantidad) {
+        this.cantidad = cantidad != null ? cantidad : BigDecimal.ZERO;
     }
     
     

@@ -4,6 +4,7 @@
  */
 package dao;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -15,6 +16,7 @@ import java.util.List;
 import sistema_en.Conexion;
 import sistema_en.Objetos.Cotizacion;
 import sistema_en.Objetos.Detalles_cotizacion;
+import utilidades.UtilidadesMoneda;
 
 /**
  *
@@ -52,9 +54,9 @@ public class CotizacionDAO {
     private static Cotizacion mapearCotizacion(ResultSet rs) throws SQLException {
         Cotizacion c = new Cotizacion();
         c.setId_cotizacion(rs.getInt("id_cotizacion"));
-        c.setSubtotal(rs.getFloat("subtotal"));
-        c.setIva(rs.getFloat("iva"));
-        c.setTotal(rs.getFloat("total"));
+        c.setSubtotal(UtilidadesMoneda.leerMoneda(rs, "subtotal"));
+        c.setIva(UtilidadesMoneda.leerMoneda(rs, "iva"));
+        c.setTotal(UtilidadesMoneda.leerMoneda(rs, "total"));
         c.setEstado(rs.getString("estado"));
         c.setTipo(rs.getString("tipo"));
         c.setFecha_creacion(leerFecha(rs.getString("fecha_creacion")));
@@ -236,16 +238,16 @@ public class CotizacionDAO {
     return null;
 }
     
-    public int insertarCotizacion(float subtotal, float iva, float total,String estado, String tipo, String fecha_creacion, Integer id_trabajo) {
+    public int insertarCotizacion(BigDecimal subtotal, BigDecimal iva, BigDecimal total, String estado, String tipo, String fecha_creacion, Integer id_trabajo) {
     String sql = "INSERT INTO Cotizacion (subtotal, iva, total, estado, tipo, fecha_creacion, id_trabajo) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
     try (Connection con = Conexion.conectar();
             PreparedStatement ps = con.prepareStatement(
                  sql, java.sql.Statement.RETURN_GENERATED_KEYS)) {
 
-            ps.setFloat(1, subtotal);
-            ps.setFloat(2, iva);
-            ps.setFloat(3, total);
+            ps.setBigDecimal(1, UtilidadesMoneda.normalizarMoneda(subtotal));
+            ps.setBigDecimal(2, UtilidadesMoneda.normalizarMoneda(iva));
+            ps.setBigDecimal(3, UtilidadesMoneda.normalizarMoneda(total));
             ps.setString(4, estado);
             ps.setString(5, tipo);
             ps.setString(6, fecha_creacion);
@@ -271,15 +273,15 @@ public class CotizacionDAO {
     return -1;
 }
     
-    public boolean actualizarCotizacion(float subtotal,float iva,float total, String estado, String tipo, String fecha_creacion,Integer id_trabajo,int id_cotizacion) {
+    public boolean actualizarCotizacion(BigDecimal subtotal, BigDecimal iva, BigDecimal total, String estado, String tipo, String fecha_creacion, Integer id_trabajo, int id_cotizacion) {
         String sql = "UPDATE Cotizacion SET subtotal = ?, iva = ?, total = ?, estado = ?, tipo = ?, fecha_creacion = ?, id_trabajo = ? WHERE id_cotizacion = ?;";
         
         try (Connection con = Conexion.conectar();
              PreparedStatement ps = con.prepareStatement(sql)) {
             
-            ps.setFloat(1, subtotal);
-            ps.setFloat(2, iva);
-            ps.setFloat(3, total);
+            ps.setBigDecimal(1, UtilidadesMoneda.normalizarMoneda(subtotal));
+            ps.setBigDecimal(2, UtilidadesMoneda.normalizarMoneda(iva));
+            ps.setBigDecimal(3, UtilidadesMoneda.normalizarMoneda(total));
             ps.setString(4, estado);
             ps.setString(5, tipo);
             ps.setString(6, fecha_creacion);
@@ -384,9 +386,9 @@ public class CotizacionDAO {
                 // 2. Insertar la Cotización principal
                 int idCotizacionGenerado = -1;
                 try (PreparedStatement psCotizacion = con.prepareStatement(sqlCotizacion, java.sql.Statement.RETURN_GENERATED_KEYS)) {
-                    psCotizacion.setFloat(1, cotizacion.getSubtotal());
-                    psCotizacion.setFloat(2, cotizacion.getIva());
-                    psCotizacion.setFloat(3, cotizacion.getTotal());
+                    psCotizacion.setBigDecimal(1, UtilidadesMoneda.normalizarMoneda(cotizacion.getSubtotal()));
+                    psCotizacion.setBigDecimal(2, UtilidadesMoneda.normalizarMoneda(cotizacion.getIva()));
+                    psCotizacion.setBigDecimal(3, UtilidadesMoneda.normalizarMoneda(cotizacion.getTotal()));
                     psCotizacion.setString(4, cotizacion.getEstado());
                     psCotizacion.setString(5, cotizacion.getTipo());
                     // Asegúrate de enviar la fecha adecuadamente según tu BD (String o LocalDate)
@@ -417,11 +419,7 @@ public class CotizacionDAO {
                 // 3. Insertar todos los detalles asociados
                 try (PreparedStatement psDetalle = con.prepareStatement(sqlDetalle)) {
                     for (Detalles_cotizacion det : listaDetalles) {
-                        psDetalle.setString(1, det.getConcepto());
-                        psDetalle.setString(2, det.getN_material());
-                        psDetalle.setFloat(3, det.getCantidad());
-                        psDetalle.setFloat(4, det.getPrecio_uni());
-                        psDetalle.setFloat(5, det.getPrecio());
+                        llenarParametrosDetalle(psDetalle, det);
                         psDetalle.setInt(6, idCotizacionGenerado);
 
                         // Añadimos la consulta al lote (batch) para mejor rendimiento
@@ -458,7 +456,7 @@ public class CotizacionDAO {
         return -1;
     }
     
-    public boolean actualizarCotizacionConDetalles(float subtotal, float iva, float total, String estado,
+    public boolean actualizarCotizacionConDetalles(BigDecimal subtotal, BigDecimal iva, BigDecimal total, String estado,
             String tipo, String fecha_creacion, int id_trabajo, int id_cotizacion,
             List<Detalles_cotizacion> listaDetalles, List<Integer> idsDetallesEliminar) {
         String sqlCotizacion = "UPDATE Cotizacion SET subtotal = ?, iva = ?, total = ?, estado = ?, tipo = ?, "
@@ -489,9 +487,9 @@ public class CotizacionDAO {
                 }
 
                 try (PreparedStatement ps = con.prepareStatement(sqlCotizacion)) {
-                    ps.setFloat(1, subtotal);
-                    ps.setFloat(2, iva);
-                    ps.setFloat(3, total);
+                    ps.setBigDecimal(1, UtilidadesMoneda.normalizarMoneda(subtotal));
+                    ps.setBigDecimal(2, UtilidadesMoneda.normalizarMoneda(iva));
+                    ps.setBigDecimal(3, UtilidadesMoneda.normalizarMoneda(total));
                     ps.setString(4, estado);
                     ps.setString(5, tipo);
                     ps.setString(6, fecha_creacion);
@@ -513,20 +511,12 @@ public class CotizacionDAO {
                      PreparedStatement psEliminar = con.prepareStatement(sqlDetalleEliminar)) {
                     for (Detalles_cotizacion det : listaDetalles) {
                         if (det.getId_detalle() > 0) {
-                            psUpdate.setString(1, det.getConcepto());
-                            psUpdate.setString(2, det.getN_material());
-                            psUpdate.setFloat(3, det.getCantidad());
-                            psUpdate.setFloat(4, det.getPrecio_uni());
-                            psUpdate.setFloat(5, det.getPrecio());
+                            llenarParametrosDetalle(psUpdate, det);
                             psUpdate.setInt(6, det.getId_detalle());
                             psUpdate.setInt(7, id_cotizacion);
                             psUpdate.addBatch();
                         } else {
-                            psNuevo.setString(1, det.getConcepto());
-                            psNuevo.setString(2, det.getN_material());
-                            psNuevo.setFloat(3, det.getCantidad());
-                            psNuevo.setFloat(4, det.getPrecio_uni());
-                            psNuevo.setFloat(5, det.getPrecio());
+                            llenarParametrosDetalle(psNuevo, det);
                             psNuevo.setInt(6, id_cotizacion);
                             psNuevo.addBatch();
                         }
@@ -580,6 +570,14 @@ public class CotizacionDAO {
      * es la que ya lo esta.
      */
     public int obtenerIdCotizacionAprobada(int id_trabajo) {
+        return obtenerIdCotizacionAprobada(id_trabajo, -1);
+    }
+
+    /**
+     * Variante que excluye una cotizacion concreta (por ejemplo, la que se esta
+     * editando) al comprobar si ya existe otra cotizacion aprobada para el trabajo.
+     */
+    public int obtenerIdCotizacionAprobada(int id_trabajo, int idExcluir) {
         if (id_trabajo == 0) {
             return -1;
         }
@@ -587,11 +585,19 @@ public class CotizacionDAO {
             if (con == null) {
                 return -1;
             }
-            return obtenerIdCotizacionAprobada(con, id_trabajo, -1);
+            return obtenerIdCotizacionAprobada(con, id_trabajo, idExcluir);
         } catch (SQLException e) {
             System.err.println("Error al buscar la cotizacion aprobada del trabajo: " + e.getMessage());
             return -1;
         }
+    }
+
+    private static void llenarParametrosDetalle(PreparedStatement ps, Detalles_cotizacion det) throws SQLException {
+        ps.setString(1, det.getConcepto());
+        ps.setString(2, det.getN_material());
+        ps.setBigDecimal(3, det.getCantidad() != null ? det.getCantidad() : BigDecimal.ZERO);
+        ps.setBigDecimal(4, det.getPrecio_uni() != null ? det.getPrecio_uni() : UtilidadesMoneda.CERO);
+        ps.setBigDecimal(5, UtilidadesMoneda.normalizarMoneda(det.getPrecio()));
     }
 
     /**
@@ -733,20 +739,20 @@ public class CotizacionDAO {
         try (Connection con = Conexion.conectar();
              PreparedStatement ps = con.prepareStatement(sql)) {
              
-            if (con == null) return "0";
+            if (con == null) return "0.00";
             
             ps.setInt(1, id_trabajo);
             
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return rs.getString("total");
+                    return UtilidadesMoneda.formatearMoneda(UtilidadesMoneda.leerMoneda(rs, "total"));
                 }
-                return "0";
+                return "0.00";
             }
         } catch (SQLException e) {
             System.err.println("Error al obtener el total de la cotizacion aprobada de la BD: " + e.getMessage());
         }
-        return "0";
+        return "0.00";
     }
     
 }
