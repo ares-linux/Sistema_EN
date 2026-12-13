@@ -4,6 +4,11 @@ Novedades:
 - En el historial de cotizaciones, ahora se puede presionar Enter en el campo de nombre del cliente para ejecutar la búsqueda.
 - Corrección en Configuraciones: ya no falla al abrir cuando el tema guardado es "Automático" o no hay un tema seleccionado.
 - En la lista de clientes, se aclararon las opciones de ordenamiento por número de trabajos ("Mayor a menor número de trabajos" / "Menor a mayor número de trabajos").
+- En cotizaciones, los botones para editar y eliminar materiales y conceptos ahora funcionan correctamente.
+- El borrado de detalles se aplica al guardar la cotización; si se cancela la edición, los detalles se conservan.
+- Se impide registrar más de una cotización aprobada por trabajo, con validación e índice único en la base de datos.
+- Los importes de cotizaciones y pagos se manejan con BigDecimal, evitando diferencias de centavos; el IVA se redondea a dos decimales.
+- Los pagos conservan los centavos y ya no se truncan a enteros.
 
 Versión 1.2.5
 
