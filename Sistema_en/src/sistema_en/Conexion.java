@@ -187,7 +187,14 @@ public class Conexion {
                 return null;
             }
             Class.forName("org.sqlite.JDBC");
-            return DriverManager.getConnection("jdbc:sqlite:" + ruta + "?busy_timeout=5000");
+            Connection con = DriverManager.getConnection("jdbc:sqlite:" + ruta + "?busy_timeout=5000");
+            // SQLite trae las llaves foraneas desactivadas por defecto y el PRAGMA
+            // es por conexion. Actuarlo aca garantiza que el ON DELETE CASCADE de
+            // Detalles_cotizacion se aplique en todas las conexiones.
+            try (java.sql.Statement st = con.createStatement()) {
+                st.execute("PRAGMA foreign_keys = ON");
+            }
+            return con;
         } catch (ClassNotFoundException | SQLException e) {
             System.err.println("Error en la conexion: " + e.getMessage());
             return null;

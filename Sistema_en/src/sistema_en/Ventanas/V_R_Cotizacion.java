@@ -56,6 +56,15 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
     String cotizaciones1;
     boolean subir_pdf;
     private boolean formularioVisible = true;
+
+    // Cambios de detalles que aun no se guardaron: las filas quitadas de las
+    // tablas se borran de la base de datos recien al guardar, dentro de la misma
+    // transaccion que la cabecera. Si se cancela, se descartan.
+    private final java.util.Set<Integer> detallesPendientesEliminar = new java.util.LinkedHashSet<>();
+    private boolean editandoConcepto = false;
+    private boolean editandoMaterial = false;
+    private int filaEdicionConcepto = -1;
+    private int filaEdicionMaterial = -1;
     
     /**
      * Creates new form V_registrarco
@@ -101,9 +110,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
         jCheckBox1 = new javax.swing.JCheckBox();
         jDesktopPane1 = new javax.swing.JDesktopPane();
         jInternalFrame1 = new javax.swing.JInternalFrame();
-        jButton1 = new javax.swing.JButton();
         jButton4 = new javax.swing.JButton();
-        jButton3 = new javax.swing.JButton();
         T_pestañas = new javax.swing.JTabbedPane();
         jPanel3 = new javax.swing.JPanel();
         jLabel16 = new javax.swing.JLabel();
@@ -200,21 +207,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
             .addGap(0, 0, Short.MAX_VALUE)
         );
 
-        jButton1.setText("jButton1");
-        jButton1.addActionListener(new java.awt.event.ActionListener() {
-            public void actionPerformed(java.awt.event.ActionEvent evt) {
-                jButton1ActionPerformed(evt);
-            }
-        });
-
         jButton4.setText("Cancelar");
-
-        jButton3.setText("Aceptar");
-        jButton3.addActionListener(new java.awt.event.ActionListener() {
-            public void actionPerformed(java.awt.event.ActionEvent evt) {
-                jButton3ActionPerformed(evt);
-            }
-        });
 
         setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
         setMinimumSize(new java.awt.Dimension(305, 170));
@@ -516,6 +509,11 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
         b_editar_conceptos.setMinimumSize(new java.awt.Dimension(24, 31));
         b_editar_conceptos.setPreferredSize(new java.awt.Dimension(24, 31));
         b_editar_conceptos.setSelected(true);
+        b_editar_conceptos.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                b_editar_conceptosActionPerformed(evt);
+            }
+        });
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 5;
         gridBagConstraints.gridy = 2;
@@ -687,6 +685,11 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
         b_borrar_materiales.setMaximumSize(new java.awt.Dimension(24, 31));
         b_borrar_materiales.setMinimumSize(new java.awt.Dimension(24, 31));
         b_borrar_materiales.setPreferredSize(new java.awt.Dimension(24, 31));
+        b_borrar_materiales.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                b_borrar_materialesActionPerformed(evt);
+            }
+        });
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 6;
         gridBagConstraints.gridy = 2;
@@ -699,6 +702,11 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
         b_editar_materiales.setMaximumSize(new java.awt.Dimension(24, 31));
         b_editar_materiales.setMinimumSize(new java.awt.Dimension(24, 31));
         b_editar_materiales.setPreferredSize(new java.awt.Dimension(24, 31));
+        b_editar_materiales.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                b_editar_materialesActionPerformed(evt);
+            }
+        });
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 7;
         gridBagConstraints.gridy = 2;
@@ -920,6 +928,7 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
      * @return true si la cotizacion existe
      */
     public boolean abrirCotizacionPorId(int id_cotizacion_i){
+        reiniciarEdicionDetalles();
         CotizacionDAO dao = new CotizacionDAO();
         Cotizacion c = dao.obtenerCotizacion(id_cotizacion_i);
 
@@ -1112,6 +1121,17 @@ public class V_R_Cotizacion extends javax.swing.JFrame {
     
         
 private void agregarConcepto() {
+    // Mientras se edita una fila, el boton "+" (que pasa a "✓") guarda el
+    // cambio en la tabla en lugar de agregar otra fila.
+    if (editandoConcepto) {
+        guardarEdicionConcepto();
+        return;
+    }
+    if (editandoMaterial) {
+        JOptionPane.showMessageDialog(this, "Termina de editar el material antes de agregar un concepto.", "Edicion en curso", JOptionPane.WARNING_MESSAGE);
+        return;
+    }
+
     // 1. Validar campos vacíos y dar feedback
     if (t_concepto.getText().trim().isEmpty() || t_precio.getText().trim().isEmpty()) {
         JOptionPane.showMessageDialog(this, "Por favor, llene el concepto y el precio.", "Campos incompletos", JOptionPane.WARNING_MESSAGE);
@@ -1136,6 +1156,15 @@ private void agregarConcepto() {
 }
 
 private void agregarMaterial() {
+    if (editandoMaterial) {
+        guardarEdicionMaterial();
+        return;
+    }
+    if (editandoConcepto) {
+        JOptionPane.showMessageDialog(this, "Termina de editar el concepto antes de agregar un material.", "Edicion en curso", JOptionPane.WARNING_MESSAGE);
+        return;
+    }
+
     if (t_nombre_m.getText().trim().isEmpty() || t_precio_uni.getText().trim().isEmpty() || t_cantidad.getText().trim().isEmpty()) {
         JOptionPane.showMessageDialog(this, "Por favor, llene todos los campos del material.", "Campos incompletos", JOptionPane.WARNING_MESSAGE);
         return;
@@ -1180,19 +1209,214 @@ private void agregarMaterial() {
         this.Tabla_materiales.setModel(modelo);
     }
     
-    public void editar_tabla_m(){
-        DefaultTableModel modelo =(DefaultTableModel) this.Tabla_materiales.getModel();
-        modelo.setValueAt(this.t_nombre_m.getText(), fila, 0);
-        modelo.setValueAt(this.t_precio_uni.getText(), fila, 1);
-        modelo.setValueAt(this.t_cantidad.getText(), fila, 2);
-        calcular_total_m();
-        modelo.setValueAt(total, fila, 3);
+    /**
+     * Carga la fila seleccionada en los campos de concepto y deja el boton de
+     * alta como "✓" para confirmar el cambio. No abre ningun dialogo.
+     */
+    private void iniciarEdicionConcepto() {
+        if (editandoMaterial) {
+            JOptionPane.showMessageDialog(this, "Termina de editar el material antes de editar un concepto.", "Edicion en curso", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        int filaSeleccionada = Tabla_conceptos.getSelectedRow();
+        if (filaSeleccionada == -1) {
+            JOptionPane.showMessageDialog(this, "Selecciona un concepto de la tabla para editarlo.", "Aviso", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        editandoConcepto = true;
+        filaEdicionConcepto = filaSeleccionada;
+        t_concepto.setText(valorDeCelda(Tabla_conceptos, filaSeleccionada, 1));
+        t_precio.setText(valorDeCelda(Tabla_conceptos, filaSeleccionada, 2));
+        b_añadir_concepto.setText("✓");
+        t_concepto.requestFocus();
     }
-    
-    public void editar_tabla_c(){
-        DefaultTableModel modelo =(DefaultTableModel) this.Tabla_conceptos.getModel();
-        modelo.setValueAt(this.t_concepto.getText(), fila, 0);
-        modelo.setValueAt(this.t_precio.getText(), fila, 1);
+
+    /**
+     * Vuelca los campos sobre la fila que se estaba editando. El id se conserva
+     * porque la fila no se reemplaza, solo se actualizan sus valores.
+     */
+    private void guardarEdicionConcepto() {
+        if (!editandoConcepto || filaEdicionConcepto < 0) {
+            return;
+        }
+        if (filaEdicionConcepto >= Tabla_conceptos.getRowCount()) {
+            cancelarEdicionConcepto();
+            return;
+        }
+        if (t_concepto.getText().trim().isEmpty() || t_precio.getText().trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Por favor, llene el concepto y el precio.", "Campos incompletos", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        try {
+            Float.parseFloat(t_precio.getText().trim());
+            DefaultTableModel modelo = (DefaultTableModel) Tabla_conceptos.getModel();
+            modelo.setValueAt(t_concepto.getText().trim(), filaEdicionConcepto, 1);
+            modelo.setValueAt(t_precio.getText().trim(), filaEdicionConcepto, 2);
+            cancelarEdicionConcepto();
+            calcular_total();
+            t_concepto.requestFocus();
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "El precio debe ser un número válido.", "Error de formato", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void cancelarEdicionConcepto() {
+        editandoConcepto = false;
+        filaEdicionConcepto = -1;
+        b_añadir_concepto.setText("+");
+        limpiar_text_c();
+    }
+
+    private void iniciarEdicionMaterial() {
+        if (editandoConcepto) {
+            JOptionPane.showMessageDialog(this, "Termina de editar el concepto antes de editar un material.", "Edicion en curso", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        int filaSeleccionada = Tabla_materiales.getSelectedRow();
+        if (filaSeleccionada == -1) {
+            JOptionPane.showMessageDialog(this, "Selecciona un material de la tabla para editarlo.", "Aviso", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        editandoMaterial = true;
+        filaEdicionMaterial = filaSeleccionada;
+        t_nombre_m.setText(valorDeCelda(Tabla_materiales, filaSeleccionada, 1));
+        t_precio_uni.setText(valorDeCelda(Tabla_materiales, filaSeleccionada, 2));
+        t_cantidad.setText(valorDeCelda(Tabla_materiales, filaSeleccionada, 3));
+        b_añadir_materiales.setText("✓");
+        t_nombre_m.requestFocus();
+    }
+
+    private void guardarEdicionMaterial() {
+        if (!editandoMaterial || filaEdicionMaterial < 0) {
+            return;
+        }
+        if (filaEdicionMaterial >= Tabla_materiales.getRowCount()) {
+            cancelarEdicionMaterial();
+            return;
+        }
+        if (t_nombre_m.getText().trim().isEmpty() || t_precio_uni.getText().trim().isEmpty() || t_cantidad.getText().trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Por favor, llene todos los campos del material.", "Campos incompletos", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        try {
+            float precioUnitario = Float.parseFloat(t_precio_uni.getText().trim());
+            float cantidad = Float.parseFloat(t_cantidad.getText().trim());
+            float precioTotal = precioUnitario * cantidad;
+            DefaultTableModel modelo = (DefaultTableModel) Tabla_materiales.getModel();
+            modelo.setValueAt(t_nombre_m.getText().trim(), filaEdicionMaterial, 1);
+            modelo.setValueAt(t_precio_uni.getText().trim(), filaEdicionMaterial, 2);
+            modelo.setValueAt(t_cantidad.getText().trim(), filaEdicionMaterial, 3);
+            modelo.setValueAt(precioTotal, filaEdicionMaterial, 4);
+            cancelarEdicionMaterial();
+            calcular_total();
+            t_nombre_m.requestFocus();
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "El precio unitario y la cantidad deben ser números válidos.", "Error de formato", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void cancelarEdicionMaterial() {
+        editandoMaterial = false;
+        filaEdicionMaterial = -1;
+        b_añadir_materiales.setText("+");
+        limpiar_text_m();
+    }
+
+    private static String valorDeCelda(javax.swing.JTable tabla, int fila, int columna) {
+        Object valor = tabla.getValueAt(fila, columna);
+        return valor != null ? valor.toString() : "";
+    }
+
+    /**
+     * Quita una fila de la tabla de conceptos. Si ya estaba guardada, su id queda
+     * pendiente y se borra de la base de datos al guardar la cotizacion.
+     */
+    private void eliminarConceptoSeleccionado() {
+        int filaSeleccionada = Tabla_conceptos.getSelectedRow();
+        if (filaSeleccionada == -1) {
+            JOptionPane.showMessageDialog(this, "Por favor, selecciona un concepto de la tabla para eliminar.", "Aviso", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        String concepto = valorDeCelda(Tabla_conceptos, filaSeleccionada, 1);
+        int respuesta = JOptionPane.showConfirmDialog(this, "¿Estás seguro de que deseas eliminar este concepto: " + concepto + "?", "Confirmar Eliminación", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (respuesta != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        int id = extraerIdDetalle(Tabla_conceptos, filaSeleccionada);
+        if (id > 0) {
+            detallesPendientesEliminar.add(id);
+        }
+
+        if (editandoConcepto) {
+            if (filaEdicionConcepto == filaSeleccionada) {
+                cancelarEdicionConcepto();
+            } else if (filaEdicionConcepto > filaSeleccionada) {
+                filaEdicionConcepto--;
+            }
+        }
+        ((DefaultTableModel) Tabla_conceptos.getModel()).removeRow(filaSeleccionada);
+        calcular_total();
+    }
+
+    /**
+     * Igual que {@link #eliminarConceptoSeleccionado()} para la tabla de materiales.
+     */
+    private void eliminarMaterialSeleccionado() {
+        int filaSeleccionada = Tabla_materiales.getSelectedRow();
+        if (filaSeleccionada == -1) {
+            JOptionPane.showMessageDialog(this, "Por favor, selecciona un material de la tabla para eliminar.", "Aviso", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        String material = valorDeCelda(Tabla_materiales, filaSeleccionada, 1);
+        int respuesta = JOptionPane.showConfirmDialog(this, "¿Estás seguro de que deseas eliminar este material: " + material + "?", "Confirmar Eliminación", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (respuesta != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        int id = extraerIdDetalle(Tabla_materiales, filaSeleccionada);
+        if (id > 0) {
+            detallesPendientesEliminar.add(id);
+        }
+
+        if (editandoMaterial) {
+            if (filaEdicionMaterial == filaSeleccionada) {
+                cancelarEdicionMaterial();
+            } else if (filaEdicionMaterial > filaSeleccionada) {
+                filaEdicionMaterial--;
+            }
+        }
+        ((DefaultTableModel) Tabla_materiales.getModel()).removeRow(filaSeleccionada);
+        calcular_total();
+    }
+
+    private static int extraerIdDetalle(javax.swing.JTable tabla, int fila) {
+        String texto = valorDeCelda(tabla, fila, 0).trim();
+        if (texto.isEmpty()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(texto);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Descarta la edicion en curso y las filas pendientes de borrar. Se llama al
+     * cancelar, al empezar una cotizacion nueva y al cargar otra: la base de datos
+     * no cambio, asi que no hay nada que deshacer.
+     */
+    private void reiniciarEdicionDetalles() {
+        if (editandoConcepto) {
+            cancelarEdicionConcepto();
+        }
+        if (editandoMaterial) {
+            cancelarEdicionMaterial();
+        }
+        detallesPendientesEliminar.clear();
     }
     
     public void limpiar_text_c(){
@@ -1268,31 +1492,6 @@ private void agregarMaterial() {
         b_exportar.setEnabled(true);
     }
     
-    public void cargar_datos_tabla_conceptos(int indice){
-        this.t_concepto.setText(String.valueOf(this.Tabla_conceptos.getValueAt(indice, 0)));
-        this.t_precio.setText(String.valueOf(this.Tabla_conceptos.getValueAt(indice, 1)));
-    }
-    
-    public void cargar_datos_tabla_materiales(int indice){
-        this.t_nombre_m.setText(String.valueOf(this.Tabla_materiales.getValueAt(indice, 0)));
-        this.t_precio_uni.setText(String.valueOf(this.Tabla_materiales.getValueAt(indice, 1)));
-        this.t_cantidad.setText(String.valueOf(this.Tabla_materiales.getValueAt(indice, 2)));
-    }
-    
-    public void editar_tabla(){
-        int selMaterial = this.Tabla_materiales.getSelectedRow();
-        int selConcepto = this.Tabla_conceptos.getSelectedRow();
-        
-        if (selMaterial >= 0) {
-            fila = selMaterial;
-            editar_tabla_m();
-        } else if (selConcepto >= 0) {
-            fila = selConcepto;
-            editar_tabla_c();
-        }
-        calcular_total();
-    }
-    
     public void limpiar_tablas(){
         DefaultTableModel modelo =(DefaultTableModel) this.Tabla_conceptos.getModel();
         modelo.setRowCount(0);
@@ -1300,14 +1499,6 @@ private void agregarMaterial() {
         modelo1.setRowCount(0);
     }
     
-    private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
-        // TODO add your handling code here:
-    }//GEN-LAST:event_jButton1ActionPerformed
-
-    private void jButton3ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton3ActionPerformed
-        // TODO add your handling code here:
-    }//GEN-LAST:event_jButton3ActionPerformed
-
     /**
      * Sube a Google Drive los PDF exportados y avisa el resultado al usuario.
      *
@@ -1483,6 +1674,7 @@ private void agregarMaterial() {
                 if (exito) {
                     Tabla_cotizaciones.setEnabled(true);
                     limpiar_text();
+                    detallesPendientesEliminar.clear();
                     llenar_tabla(id_trabajo_c);
                     b_nuevo_c.setText("Nuevo");
                     desbloquear_botones();
@@ -1499,7 +1691,15 @@ private void agregarMaterial() {
                     // usuario pueda editarla, exportarla o convertirla sin buscarla.
                     cargarCotizacionRecienCreada(idCotizacionNueva);
                 } else {
-                    JOptionPane.showMessageDialog(this, "Ocurrió un error al intentar guardar la cotización. Ningún dato fue modificado.", "Error", JOptionPane.ERROR_MESSAGE);
+                    if ("Aprobada".equals(c_estado.getSelectedItem())) {
+                        int idAprobada = dao.obtenerIdCotizacionAprobada(id_trabajo_c);
+                        String detalle = idAprobada != -1
+                                ? "La cotización #" + idAprobada + " ya está aprobada para este trabajo."
+                                : "No pueden existir más de una cotización aprobada para un mismo trabajo.";
+                        JOptionPane.showMessageDialog(this, detalle, "Error", JOptionPane.ERROR_MESSAGE);
+                    } else {
+                        JOptionPane.showMessageDialog(this, "Ocurrió un error al intentar guardar la cotización. Ningún dato fue modificado.", "Error", JOptionPane.ERROR_MESSAGE);
+                    }
                 }
             } catch (NumberFormatException e) {
                 JOptionPane.showMessageDialog(this, "Por favor verifica que los importes y precios sean valores numéricos válidos.", "Error de formato", JOptionPane.ERROR_MESSAGE);
@@ -1564,7 +1764,8 @@ private void agregarMaterial() {
 
                 // 3. Actualizar cabecera + detalles en una sola transacción
                 boolean cotizacionActualizado = DAO.actualizarCotizacionConDetalles(
-                    subtotal, iva, total, estado, tipo, fecha_creacion, id_trabajo, id_cotizacion, listaDetalles);
+                    subtotal, iva, total, estado, tipo, fecha_creacion, id_trabajo, id_cotizacion, listaDetalles,
+                    new ArrayList<>(detallesPendientesEliminar));
 
                 // Los datos del prospecto no se tocan acá: la ventana ya no tiene
                 // campos para editarlos (solo los maneja la ventana de cotizaciones
@@ -1587,11 +1788,16 @@ private void agregarMaterial() {
                     b_guardar.setEnabled(false);
                     bloquear_tablas();
                     limpiar_tablas();
+                    reiniciarEdicionDetalles();
                     editar = false;
                     T_pestañas.setSelectedIndex(0);
                 } else {
                     if ("Aprobada".equals(c_estado.getSelectedItem())){
-                        JOptionPane.showMessageDialog(this, "No pueden existir mas de una cotizacion aprobada para un mismo trabajo", "Error", JOptionPane.ERROR_MESSAGE);
+                        int idAprobada = DAO.obtenerIdCotizacionAprobada(id_trabajo_c);
+                        String detalle = idAprobada != -1
+                                ? "La cotización #" + idAprobada + " ya está aprobada para este trabajo."
+                                : "No pueden existir más de una cotización aprobada para un mismo trabajo.";
+                        JOptionPane.showMessageDialog(this, detalle, "Error", JOptionPane.ERROR_MESSAGE);
                     }else{
                         JOptionPane.showMessageDialog(this, "Error al actualizar los datos de la cotización. Ningún dato fue modificado.", "Error", JOptionPane.ERROR_MESSAGE);
                     }
@@ -1610,6 +1816,7 @@ private void agregarMaterial() {
         // trabajo: el estado de partida de esta ventana, inverso de b_nuevo_c.
         nuevo = false;
         editar = false;
+        reiniciarEdicionDetalles();
         b_nuevo_c.setText("Nuevo");
         b_nuevo_c.setEnabled(true);
         b_guardar.setEnabled(false);
@@ -1905,50 +2112,28 @@ private void agregarMaterial() {
     }//GEN-LAST:event_Tabla_conceptosMouseClicked
 
     private void b_borrar_conceptosActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_borrar_conceptosActionPerformed
-        int filaSeleccionada = Tabla_conceptos.getSelectedRow();
-        boolean eliminadoExitoso = false;
-
-        if (filaSeleccionada == -1) {
-            JOptionPane.showMessageDialog(this, "Por favor, selecciona un concepto de la tabla para eliminar.", "Aviso", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-
-        Object valor = Tabla_conceptos.getValueAt(filaSeleccionada, 0);
-
-        if (valor == null || valor.toString().trim().isEmpty()) {
-            DefaultTableModel modelo = (DefaultTableModel) Tabla_conceptos.getModel();
-
-            int fila = Tabla_conceptos.getSelectedRow();
-
-            if (fila != -1) {
-                modelo.removeRow(fila);
-            }
-            eliminadoExitoso = true;
-
-        } else {
-            String idString = valor.toString();
-            int id = Integer.parseInt(idString);
-            String Concepto = Tabla_conceptos.getValueAt(filaSeleccionada, 1).toString();
-            int respuesta = JOptionPane.showConfirmDialog( this, "¿Estás seguro de que deseas eliminar este concepto: " + Concepto + "?",  "Confirmar Eliminación",  JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
-
-            if (respuesta == JOptionPane.YES_OPTION) {
-                Detalles_cotizacionDAO dao = new Detalles_cotizacionDAO();
-                dao.eliminarDetalles_cotizacion(id);
-                eliminadoExitoso = true;
-            }
-        }
-
-        if (eliminadoExitoso) {
-            limpiar_text();
-            desbloquear_text();
-            llenar_tabla_c();
-            calcular_total();
-            desbloquear_botones();
-            t_concepto.requestFocus();
-        } else {
-            JOptionPane.showMessageDialog(this, "Hubo un error al intentar eliminar el registro de la base de datos.", "Error", JOptionPane.ERROR_MESSAGE);
-        }
+        eliminarConceptoSeleccionado();
     }//GEN-LAST:event_b_borrar_conceptosActionPerformed
+
+    private void b_borrar_materialesActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_borrar_materialesActionPerformed
+        eliminarMaterialSeleccionado();
+    }//GEN-LAST:event_b_borrar_materialesActionPerformed
+
+    private void b_editar_conceptosActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_editar_conceptosActionPerformed
+        if (editandoConcepto) {
+            guardarEdicionConcepto();
+        } else {
+            iniciarEdicionConcepto();
+        }
+    }//GEN-LAST:event_b_editar_conceptosActionPerformed
+
+    private void b_editar_materialesActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_editar_materialesActionPerformed
+        if (editandoMaterial) {
+            guardarEdicionMaterial();
+        } else {
+            iniciarEdicionMaterial();
+        }
+    }//GEN-LAST:event_b_editar_materialesActionPerformed
 
     private void b_añadir_conceptoKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_b_añadir_conceptoKeyPressed
         int Tecla_presionada = evt.getKeyCode();
@@ -2018,6 +2203,7 @@ private void agregarMaterial() {
             if (eliminadoExitoso) {
                 eliminacion_exitosa();
                 limpiar_text();
+                reiniciarEdicionDetalles();
                 llenar_tabla(id_trabajo_c);
                 desbloquear_botones();
                 bloquear_text();
@@ -2055,6 +2241,7 @@ private void agregarMaterial() {
     private void b_nuevo_cActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_b_nuevo_cActionPerformed
         if ("Nuevo".equals(b_nuevo_c.getText())) {
             obtener_configuraciones();
+            reiniciarEdicionDetalles();
             setFormulariosVisibles(true);
             t_concepto.requestFocus();
             desbloquear_text();
@@ -2151,16 +2338,6 @@ private void agregarMaterial() {
         CotizacionDAO dao = new CotizacionDAO();
         List<Cotizacion> listaCotizaciones = dao.obtenerCotizaciones(id_trabajo_i);
         
-        System.out.println("Cantidad recibida: " + listaCotizaciones.size());
-
-for (Cotizacion c : listaCotizaciones) {
-    System.out.println(
-        "Cotización: " + c.getId_cotizacion()
-        + " | Tipo: " + c.getTipo()
-        + " | Total: " + c.getTotal()
-    );
-}
-        
         for (Cotizacion c : listaCotizaciones) {
             Object[] fila = new Object[7]; 
             fila[0] = c.getId_cotizacion();
@@ -2173,11 +2350,7 @@ for (Cotizacion c : listaCotizaciones) {
             
             modelo.addRow(fila);
         }
-        System.out.println("Filas en el modelo: " + modelo.getRowCount());
-System.out.println("Filas en la JTable: " + Tabla_cotizaciones.getRowCount());
         this.Tabla_cotizaciones.setModel(modelo);
-        
-        System.out.println("se supone que se ejecuto el buscar las cotizaciones");
     }
     
     public void fecha(){
@@ -2296,8 +2469,6 @@ System.out.println("Filas en la JTable: " + Tabla_cotizaciones.getRowCount());
     private javax.swing.JButton b_guardar;
     private javax.swing.JButton b_nuevo_c;
     private javax.swing.JComboBox<String> c_estado;
-    private javax.swing.JButton jButton1;
-    private javax.swing.JButton jButton3;
     private javax.swing.JButton jButton4;
     private javax.swing.JCheckBox jCheckBox1;
     private javax.swing.JDesktopPane jDesktopPane1;

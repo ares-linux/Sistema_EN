@@ -49,7 +49,7 @@ public class Detalles_cotizacionDAO {
             }
         }
     } catch (SQLException e) {
-        System.out.println("Error SQL: " + e.getMessage());
+        System.err.println("Error SQL: " + e.getMessage());
     }
 
     return listaDetalles_cotizacions; 

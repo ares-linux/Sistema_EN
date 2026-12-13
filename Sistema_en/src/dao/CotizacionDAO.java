@@ -94,12 +94,11 @@ public class CotizacionDAO {
             }
         }
     } catch (SQLException e) {
-        System.out.println("Error SQL: " + e.getMessage());
+        System.err.println("Error SQL: " + e.getMessage());
     } finally {
         cerrarSeguro(con);
     }
 
-    System.out.println("Cotizaciones encontradas: " + listaCotizaciones.size());
     return listaCotizaciones;
 }
     
@@ -127,12 +126,11 @@ public class CotizacionDAO {
             }
         }
     } catch (SQLException e) {
-        System.out.println("Error SQL: " + e.getMessage());
+        System.err.println("Error SQL: " + e.getMessage());
     } finally {
         cerrarSeguro(con);
     }
     // 4. Devolver la lista completa (estará vacía si no encontró ninguna)
-    System.out.println("Cotizaciones encontradas: " + listaCotizaciones.size());
     return listaCotizaciones;
 }
 
@@ -300,19 +298,44 @@ public class CotizacionDAO {
     }
 
     public boolean eliminarCotizacion(int id_cotizacion) {
-    String sql = "DELETE FROM Cotizacion WHERE id_cotizacion = ?";
+        String sqlDetalles = "DELETE FROM Detalles_cotizacion WHERE id_cotizacion = ?";
+        String sqlCotizacion = "DELETE FROM Cotizacion WHERE id_cotizacion = ?";
 
-    try (Connection con = Conexion.conectar();
-         PreparedStatement ps = con.prepareStatement(sql)) {
+        Connection con = Conexion.conectar();
+        if (con == null) {
+            return false;
+        }
+        try {
+            // Se borran los detalles en la misma transaccion aunque el PRAGMA de
+            // llaves foraneas ya haga el CASCADE: asi el borrado sigue siendo
+            // correcto incluso si alguna conexion se abrio sin ese PRAGMA.
+            con.setAutoCommit(false);
 
-        ps.setInt(1, id_cotizacion);
-        return ps.executeUpdate() > 0;
+            try (PreparedStatement ps = con.prepareStatement(sqlDetalles)) {
+                ps.setInt(1, id_cotizacion);
+                ps.executeUpdate();
+            }
 
-    } catch (SQLException e) {
-        System.err.println("Error al eliminar la cotizacion de la BD: " + e.getMessage());
-        return false;
+            int filas;
+            try (PreparedStatement ps = con.prepareStatement(sqlCotizacion)) {
+                ps.setInt(1, id_cotizacion);
+                filas = ps.executeUpdate();
+            }
+
+            con.commit();
+            return filas > 0;
+        } catch (SQLException e) {
+            try {
+                con.rollback();
+            } catch (SQLException ex) {
+                System.err.println("Error al revertir el borrado de la cotizacion: " + ex.getMessage());
+            }
+            System.err.println("Error al eliminar la cotizacion de la BD: " + e.getMessage());
+            return false;
+        } finally {
+            cerrarSeguro(con);
+        }
     }
-}
     
     /**
      * Guarda la cotizacion y sus detalles. Se mantiene igual que siempre para no
@@ -346,6 +369,17 @@ public class CotizacionDAO {
                 }
                 // 1. Desactivamos el autoCommit para iniciar manualmente la transacción
                 con.setAutoCommit(false);
+
+                // Solo puede existir una cotizacion aprobada por trabajo. La
+                // comprobacion va dentro de la transaccion para que el indice
+                // unico parcial de SQLite tambien pueda rechazarla.
+                if ("Aprobada".equalsIgnoreCase(cotizacion.getEstado()) && cotizacion.getId_trabajo() != 0) {
+                    int idAprobada = obtenerIdCotizacionAprobada(con, cotizacion.getId_trabajo(), -1);
+                    if (idAprobada != -1) {
+                        throw new SQLException("El trabajo " + cotizacion.getId_trabajo()
+                                + " ya tiene la cotizacion aprobada #" + idAprobada + ".");
+                    }
+                }
 
                 // 2. Insertar la Cotización principal
                 int idCotizacionGenerado = -1;
@@ -426,13 +460,14 @@ public class CotizacionDAO {
     
     public boolean actualizarCotizacionConDetalles(float subtotal, float iva, float total, String estado,
             String tipo, String fecha_creacion, int id_trabajo, int id_cotizacion,
-            List<Detalles_cotizacion> listaDetalles) {
+            List<Detalles_cotizacion> listaDetalles, List<Integer> idsDetallesEliminar) {
         String sqlCotizacion = "UPDATE Cotizacion SET subtotal = ?, iva = ?, total = ?, estado = ?, tipo = ?, "
                 + "fecha_creacion = ?, id_trabajo = ? WHERE id_cotizacion = ?";
         String sqlDetalleNuevo = "INSERT INTO Detalles_cotizacion (concepto, n_material, cantidad, precio_uni, precio, id_cotizacion) "
                 + "VALUES (?, ?, ?, ?, ?, ?)";
         String sqlDetalleUpdate = "UPDATE Detalles_cotizacion SET concepto = ?, n_material = ?, cantidad = ?, "
                 + "precio_uni = ?, precio = ? WHERE id_detalle = ? AND id_cotizacion = ?";
+        String sqlDetalleEliminar = "DELETE FROM Detalles_cotizacion WHERE id_detalle = ? AND id_cotizacion = ?";
 
         for (int intento = 1; intento <= 3; intento++) {
             Connection con = null;
@@ -443,6 +478,15 @@ public class CotizacionDAO {
                     return false;
                 }
                 con.setAutoCommit(false);
+
+                // Igual que al insertar: solo una cotizacion aprobada por trabajo.
+                if ("Aprobada".equalsIgnoreCase(estado) && id_trabajo != 0) {
+                    int idAprobada = obtenerIdCotizacionAprobada(con, id_trabajo, id_cotizacion);
+                    if (idAprobada != -1) {
+                        throw new SQLException("El trabajo " + id_trabajo
+                                + " ya tiene la cotizacion aprobada #" + idAprobada + ".");
+                    }
+                }
 
                 try (PreparedStatement ps = con.prepareStatement(sqlCotizacion)) {
                     ps.setFloat(1, subtotal);
@@ -465,7 +509,8 @@ public class CotizacionDAO {
                 }
 
                 try (PreparedStatement psNuevo = con.prepareStatement(sqlDetalleNuevo);
-                     PreparedStatement psUpdate = con.prepareStatement(sqlDetalleUpdate)) {
+                     PreparedStatement psUpdate = con.prepareStatement(sqlDetalleUpdate);
+                     PreparedStatement psEliminar = con.prepareStatement(sqlDetalleEliminar)) {
                     for (Detalles_cotizacion det : listaDetalles) {
                         if (det.getId_detalle() > 0) {
                             psUpdate.setString(1, det.getConcepto());
@@ -488,6 +533,19 @@ public class CotizacionDAO {
                     }
                     psUpdate.executeBatch();
                     psNuevo.executeBatch();
+
+                    // Las filas quitadas de la tabla se borran aqui, en la misma
+                    // transaccion que el resto: si algo falla, siguen existiendo.
+                    if (idsDetallesEliminar != null) {
+                        for (Integer idDetalle : idsDetallesEliminar) {
+                            if (idDetalle != null && idDetalle > 0) {
+                                psEliminar.setInt(1, idDetalle);
+                                psEliminar.setInt(2, id_cotizacion);
+                                psEliminar.addBatch();
+                            }
+                        }
+                        psEliminar.executeBatch();
+                    }
                 }
 
                 con.commit();
@@ -513,6 +571,46 @@ public class CotizacionDAO {
             }
         }
         return false;
+    }
+
+    /**
+     * Id de la cotizacion aprobada de un trabajo, excluyendo opcionalmente una
+     * cotizacion concreta (la que se esta editando). Devuelve -1 si no hay
+     * ninguna. Se usa para impedir dos aprobadas por trabajo y para avisar cual
+     * es la que ya lo esta.
+     */
+    public int obtenerIdCotizacionAprobada(int id_trabajo) {
+        if (id_trabajo == 0) {
+            return -1;
+        }
+        try (Connection con = Conexion.conectar()) {
+            if (con == null) {
+                return -1;
+            }
+            return obtenerIdCotizacionAprobada(con, id_trabajo, -1);
+        } catch (SQLException e) {
+            System.err.println("Error al buscar la cotizacion aprobada del trabajo: " + e.getMessage());
+            return -1;
+        }
+    }
+
+    /**
+     * Variante que reutiliza la conexion y transaccion del llamador.
+     */
+    private static int obtenerIdCotizacionAprobada(Connection con, int id_trabajo, int idExcluir) throws SQLException {
+        String sql = "SELECT id_cotizacion FROM Cotizacion "
+                + "WHERE id_trabajo = ? AND estado = 'Aprobada' AND id_cotizacion <> ? "
+                + "ORDER BY id_cotizacion DESC LIMIT 1";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, id_trabajo);
+            ps.setInt(2, idExcluir);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getInt("id_cotizacion");
+                }
+            }
+        }
+        return -1;
     }
 
     private static boolean esBloqueoBD(SQLException e) {
@@ -627,7 +725,10 @@ public class CotizacionDAO {
     }
 
     public String obtenerTotal(int id_trabajo) {
-        String sql = "SELECT COALESCE(total, 0) AS total FROM Cotizacion WHERE id_trabajo = ? AND estado = 'Aprobada'";
+        // Determinista: si por datos antiguos hubiera mas de una aprobada, se toma
+        // siempre la mas reciente en lugar de una fila arbitraria.
+        String sql = "SELECT COALESCE(total, 0) AS total FROM Cotizacion WHERE id_trabajo = ? AND estado = 'Aprobada' "
+                + "ORDER BY id_cotizacion DESC LIMIT 1";
         
         try (Connection con = Conexion.conectar();
              PreparedStatement ps = con.prepareStatement(sql)) {

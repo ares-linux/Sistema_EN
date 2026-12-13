@@ -216,6 +216,42 @@ public class InicializadorBD {
     private static void asegurarMigraciones(Connection con) {
         asegurarColumnasCotizacion(con);
         asegurarColumnasTrabajo(con);
+        asegurarIndiceCotizacionAprobada(con);
+    }
+
+    /**
+     * Crea el indice unico parcial que impide dos cotizaciones aprobadas para el
+     * mismo trabajo. Las cotizaciones independientes (id_trabajo NULL) quedan
+     * fuera. Si la base ya tuviera duplicados, el indice no se puede crear: se
+     * avisa y se deja la validacion de la aplicacion, que bloquea nuevas
+     * aprobaciones, para no impedir el arranque del programa.
+     */
+    private static void asegurarIndiceCotizacionAprobada(Connection con) {
+        String sqlDuplicados = "SELECT COUNT(*) FROM ("
+                + "SELECT id_trabajo FROM \"Cotizacion\" "
+                + "WHERE estado = 'Aprobada' AND id_trabajo IS NOT NULL AND id_trabajo <> 0 "
+                + "GROUP BY id_trabajo HAVING COUNT(*) > 1)";
+        try (Statement st = con.createStatement();
+                ResultSet rs = st.executeQuery(sqlDuplicados)) {
+            if (rs.next() && rs.getInt(1) > 0) {
+                System.err.println("No se creo el indice ux_cotizacion_aprobada_por_trabajo: "
+                        + "hay trabajos con mas de una cotizacion aprobada ("
+                        + rs.getInt(1) + "). Corrige esos datos para habilitarlo.");
+                return;
+            }
+        } catch (SQLException e) {
+            System.err.println("Error al comprobar cotizaciones aprobadas duplicadas: " + e.getMessage());
+            return;
+        }
+
+        String sqlIndice = "CREATE UNIQUE INDEX IF NOT EXISTS ux_cotizacion_aprobada_por_trabajo "
+                + "ON \"Cotizacion\"(\"id_trabajo\") "
+                + "WHERE estado = 'Aprobada' AND id_trabajo IS NOT NULL AND id_trabajo <> 0";
+        try (Statement st = con.createStatement()) {
+            st.executeUpdate(sqlIndice);
+        } catch (SQLException e) {
+            System.err.println("Error al crear el indice ux_cotizacion_aprobada_por_trabajo: " + e.getMessage());
+        }
     }
 
     /**

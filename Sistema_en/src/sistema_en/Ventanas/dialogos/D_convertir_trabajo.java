@@ -175,7 +175,7 @@ public class D_convertir_trabajo extends javax.swing.JDialog {
         gridBagConstraints.insets = new java.awt.Insets(6, 10, 6, 10);
         getContentPane().add(jScrollPane1, gridBagConstraints);
 
-        jLabel6.setText("Estado al convertir");
+        jLabel6.setText("Estado del trabajo");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 6;
@@ -246,7 +246,7 @@ public class D_convertir_trabajo extends javax.swing.JDialog {
             }
         }
 
-        final String estadoCotizacion = (String) c_estado.getSelectedItem();
+        final String estadoTrabajo = (String) c_estado.getSelectedItem();
         final String fecha = LocalDate.now().toString();
         final String hora = LocalTime.now().withNano(0).toString();
 
@@ -258,7 +258,7 @@ public class D_convertir_trabajo extends javax.swing.JDialog {
             protected Integer doInBackground() {
                 int idTrabajo = new ConversionCotizacionDAO().convertirCotizacionEnTrabajo(
                         idCotizacion, nombre, telefono, direccion, descripcion,
-                        fecha, hora, estadoCotizacion);
+                        fecha, hora, estadoTrabajo);
                 if (idTrabajo != -1) {
                     prepararCarpetaDrive(idTrabajo, fecha);
                 }
@@ -274,7 +274,7 @@ public class D_convertir_trabajo extends javax.swing.JDialog {
                     if (idTrabajo != -1) {
                         idTrabajoCreado = idTrabajo;
                         JOptionPane.showMessageDialog(D_convertir_trabajo.this,
-                                "La cotizacion se covertio al trabajo " + idTrabajo + ".",
+                                "La cotizacion se convirtio al trabajo " + idTrabajo + ".",
                                 "Conversion realizada", JOptionPane.INFORMATION_MESSAGE);
                         D_convertir_trabajo.this.dispose();
                     } else {

@@ -23,13 +23,18 @@ public class ConversionCotizacionDAO {
      * @return el id_trabajo generado, o -1 si la conversion no se pudo completar
      */
     public int convertirCotizacionEnTrabajo(int id_cotizacion, String nombre, String telefono,
-            String direccion, String descripcion, String fecha_cr, String hora_cr, String estado_cotizacion) {
+            String direccion, String descripcion, String fecha_cr, String hora_cr, String estado_trabajo) {
+
+        // El combo de la interfaz decide el estado del trabajo nuevo. La cotizacion,
+        // en cambio, queda aprobada: es la cotizacion que origino el trabajo.
+        String estadoTrabajo = (estado_trabajo == null || estado_trabajo.isBlank())
+                ? "Pendiente" : estado_trabajo;
 
         String sqlCotizacion = "SELECT * FROM Cotizacion WHERE id_cotizacion = ?";
         String sqlBuscarCliente = "SELECT id_cliente FROM Cliente WHERE nombre_c = ? AND telefono = ?";
         String sqlInsertarCliente = "INSERT INTO Cliente (nombre_c, telefono, fecha_registro) VALUES (?, ?, ?)";
         String sqlInsertarTrabajo = "INSERT INTO Trabajo (direccion, descripcion, fecha_cr, hora_cr, estado, id_cliente) VALUES (?, ?, ?, ?, ?, ?)";
-        String sqlVincular = "UPDATE Cotizacion SET id_trabajo = ?, tipo = 'Normal', estado = ?, archivada = 0, fecha_archivado = NULL "
+        String sqlVincular = "UPDATE Cotizacion SET id_trabajo = ?, tipo = 'Normal', estado = 'Aprobada', archivada = 0, fecha_archivado = NULL "
                 + "WHERE id_cotizacion = ?";
 
         for (int intento = 1; intento <= 3; intento++) {
@@ -90,7 +95,7 @@ public class ConversionCotizacionDAO {
                         throw new SQLException("No se pudo registrar el cliente de la cotizacion " + id_cotizacion + ".");
                     }
                 } else {
-                    System.out.println("Se reutilizo el cliente existente " + id_cliente + " para la cotizacion " + id_cotizacion + ".");
+                    System.err.println("Se reutilizo el cliente existente " + id_cliente + " para la cotizacion " + id_cotizacion + ".");
                 }
 
                 // 3. Crear el trabajo.
@@ -100,7 +105,7 @@ public class ConversionCotizacionDAO {
                     ps.setString(2, descripcion);
                     ps.setString(3, fecha_cr);
                     ps.setString(4, hora_cr);
-                    ps.setString(5, "Pendiente");
+                    ps.setString(5, estadoTrabajo);
                     ps.setInt(6, id_cliente);
                     ps.executeUpdate();
 
@@ -116,18 +121,17 @@ public class ConversionCotizacionDAO {
                     throw new SQLException("No se pudo crear el trabajo para la cotizacion " + id_cotizacion + ".");
                 }
 
-                // 4. Vincular la cotizacion al trabajo: deja de ser de prueba y se desarchiva.
+                // 4. Vincular la cotizacion al trabajo: deja de ser de prueba, se
+                // desarchiva y queda como la cotizacion aprobada del trabajo.
                 try (PreparedStatement ps = con.prepareStatement(sqlVincular)) {
                     ps.setInt(1, idTrabajoNuevo);
-                    ps.setString(2, estado_cotizacion);
-                    ps.setInt(3, id_cotizacion);
+                    ps.setInt(2, id_cotizacion);
                     if (ps.executeUpdate() == 0) {
                         throw new SQLException("No se pudo vincular la cotizacion " + id_cotizacion + " con el trabajo " + idTrabajoNuevo + ".");
                     }
                 }
 
                 con.commit();
-                System.out.println("Cotizacion " + id_cotizacion + " convertida al trabajo " + idTrabajoNuevo + " del cliente " + id_cliente + ".");
                 return idTrabajoNuevo;
 
             } catch (SQLException e) {
